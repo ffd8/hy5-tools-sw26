@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html>
+<head>
+	<title>lexicon universe</title>
+	<meta charset="utf-8">
+	<!-- Compiled w/ P5LIVE, http://github.com/ffd8/p5live -->
+	<style type="text/css">
+		body{
+			margin:0;
+			overflow:hidden;
+		}
+		canvas{
+			position:fixed;
+			top:0;
+			left:0;
+			z-index:-1;
+			width:100vw;
+			height:100vh;
+			margin:0;
+		}
+	</style>
+	<script type="text/javascript">
+		// eco-mode = only render if window focused
+		window.onblur = function () {
+			noLoop();
+		};
+		window.onfocus = function () {
+			loop();
+		};
+	</script>
+<script type="text/javascript" src="https://cdn.jsdelivr.net/npm/p5@2/lib/p5.min.js"></script>
+</head>
+<body style="background: rgb(0, 0, 0);">
+
+<script type="text/javascript">
+//project_0.4
+
+/* CUSTOM FUNCTIONS FOR P5LIVE */
+// keep fullscreen if window resized
+function windowResized() {
+	resizeCanvas(windowWidth, windowHeight);
+}
+
+// custom ease function
+function ease(iVal, oVal, eVal){
+	return oVal += (iVal - oVal) * eVal;
+}
+
+// processing compatibility
+function println(msg){
+	print(msg);
+}
+
+
+var credits = { 
+	names : [ 
+		'Hao.Wu' // link to website if you have it <a href="https://www.instagram.com/xzaqwertyuioplmnbvc/" target="_blank">Hao Wu</a> 
+	] 
+	,class : 'IDCE SW26' 
+	,description : `lexicon universe` 
+} 
+
+
+
+//p5='2'
+ 
+let txt = "word"
+ 
+let data = []
+ 
+ async function getDataMuse(word) {
+    return await (await fetch('https://api.datamuse.com/words?ml=' + word + '&max=500')).json()
+}
+ 
+async function setup() {
+    createCanvas(windowWidth, windowHeight,WEBGL)
+    // data = await (await fetch('https://api.datamuse.com/words?ml=tree&max=200')).json()
+    font = await loadFont("data/RobotoMono-Regular.ttf")
+    textFont(font)
+    angleMode(DEGREES)
+    data = await getDataMuse(txt)
+    //print(data)
+    mySeed = round(random(9999))
+    
+    /*input word*/
+    let myInput = createInput(txt); // create input w/ initial value 
+	myInput.position(width / 2, height/10*9); // set position 
+	myInput.class('txt')
+	myInput.attribute('placeholder', 'type some text here') // suggest usage 
+	myInput.input(function() { // react immediately via 'anonymous function' 
+    							txt = this.value(); // update txt value 
+    							})
+	
+	/*launch button*/
+	let myButton; // global var 
+	//let bgColor = 0; // hold value 
+	myButton = createButton('launch'); // give label 
+	myButton.position(width/5*3, height/100*89); // set position
+	myButton.class('launch')
+	myButton.mousePressed(async function(){
+		data = await getDataMuse(txt)
+		mySeed = round(random(9999))
+	}); // run function when pressed 
+	
+	createElement('style',`
+		.txt{
+			border: none;
+			border-bottom:1px solid #FFF;
+			background: none;
+			color:#FFF;
+		}
+		
+		.launch{
+			position: relative;
+			cursor: pointer;
+			border: none;
+			width: 80px;
+			height: 40px;
+			background: #111;
+			color: #fff;
+		}
+	`)
+} 
+    
+ function draw(){
+  //fill(255); 
+  //textSize(); 
+  textAlign(CENTER, CENTER);
+	orbitControl(3)
+    clear()
+    fill(255,255,0)
+    strokeWeight(255)
+    
+    push()
+    textSize(75)
+    rotateY(frameCount)
+    text(txt,0,0)
+    pop()
+    
+    randomSeed(mySeed)
+    //translate(0,0,mouseX)
+    rotateY(frameCount)
+    
+    for(let d of data){
+        // textSize(d.score*.000001)
+        push()
+        translate(random(width) - width / 2, random(height) - height / 2, random(height) - height / 2)
+        // rotation
+        rotateX(random(frameCount)*2)
+        rotateY(random()*2)//(i + frameCount,i*frameCount,sin(i))
+        rotateZ(random()*100)
+        fill(random(255),random(255),random(255))
+        
+        // orbital rotation	
+        let orbit = 500
+		let x=sin(frameCount*.00000000000000000000000000000001)*orbit //+noise(frameCount*.05)*50
+		let y=-cos(frameCount*.2)*orbit
+		let z=-sin(frameCount*.8)*orbit
+        translate(x,y,z)
+        //text('hello', 0, 0)
+        text(d.word, 0, 0)
+        pop()
+    }
+}
+ 
+
+</script>
+
+</body>
+</html>

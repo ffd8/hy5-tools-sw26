@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html>
+<head>
+	<title>new_259</title>
+	<meta charset="utf-8">
+	<!-- Compiled w/ P5LIVE, http://github.com/ffd8/p5live -->
+	<style type="text/css">
+		body{
+			margin:0;
+			overflow:hidden;
+		}
+		canvas{
+			position:fixed;
+			top:0;
+			left:0;
+			z-index:-1;
+			width:100vw;
+			height:100vh;
+			margin:0;
+		}
+	</style>
+	<script type="text/javascript">
+		// eco-mode = only render if window focused
+		window.onblur = function () {
+			noLoop();
+		};
+		window.onfocus = function () {
+			loop();
+		};
+	</script>
+<script type="text/javascript" src="https://cdn.jsdelivr.net/npm/p5@1/lib/p5.min.js"></script>
+<script type="text/javascript" src="https://unpkg.com/hydra-synth"></script>
+</head>
+<body style="background: rgb(0, 0, 0);">
+<script type="text/javascript" src="https://cdn.jsdelivr.net/gh/ffd8/hy5@main/hy5.js"></script>
+
+<script type="text/javascript">
+//new_259
+
+/* CUSTOM FUNCTIONS FOR P5LIVE */
+// keep fullscreen if window resized
+function windowResized() {
+	resizeCanvas(windowWidth, windowHeight);
+}
+
+// custom ease function
+function ease(iVal, oVal, eVal){
+	return oVal += (iVal - oVal) * eVal;
+}
+
+// processing compatibility
+function println(msg){
+	print(msg);
+}
+
+
+var credits = { 
+	names : [ 
+		'<a href="https://teddavis.org" target="_blank">ted.davis</a>' // link to website if you have it <a href="URL" target="_blank">first.lastname</a> 
+	] 
+	,class : 'IDCE SW26' 
+	,description : `demo intro` 
+} 
+
+let libs = ['https://unpkg.com/hydra-synth', 'includes/libs/hydra-synth.js', 'https://cdn.jsdelivr.net/gh/ffd8/hy5@main/hy5.js', 'includes/libs/hy5.js']
+
+// sandbox
+src(s0)
+	.modulate(noize(2), () => sliderNoize.value())
+	.modulate(osc(20), () => sliderOSC.value())
+	// .modulate(src(o0).scale(1, 1, 1.1), .1)
+	.out()
+
+P5.toggle()
+s0.initP5()
+// sandbox
+
+
+let txt = 'HY5 TOOLS',
+	fc = 0
+
+function setup() {
+	createCanvas(windowWidth, windowHeight)
+	initGUI()
+}
+
+function draw() {
+	fc += sliderY.value()
+	background(0, 15)
+	fill(255)
+	textSize(200)
+	textAlign(CENTER, CENTER)
+	translate(width / 2, height/2 + sin(fc) * height/2)
+	text(txt, 0, 0)
+}
+
+function initGUI() {
+	guiHolder = createDiv()
+		.class('guiHolder') // add class for styling via CSS  
+
+	titleBar = createDiv('== HY5 TOOLS - SW26 ==')
+		.parent(guiHolder)
+		.class('titlebar')
+		.draggable(guiHolder) // can drag the parent div 
+
+	inputText = createInput('HY5 TOOLS')
+		.parent(guiHolder)
+		.class('txt')
+		.input(() => {
+			txt = inputText.value()
+		})
+
+	sliderY = createSlider(0, .02, 0.01, .001) // use mySlider.value() * _maxVal_ 
+		.parent(guiHolder) //  place inside gui div  
+		.class('slider') // class for CSS  
+
+
+	sliderNoize = createSlider(0, 1, .05, .001) // use mySlider.value() * _maxVal_ 
+		.parent(guiHolder) //  place inside gui div  
+		.class('slider') // class for CSS  
+
+	sliderOSC = createSlider(0, 1, .05, .001) // use mySlider.value() * _maxVal_ 
+		.parent(guiHolder) //  place inside gui div  
+		.class('slider') // class for CSS  
+
+
+	createElement('style', `  
+  *{  
+    font-family:monospace; 
+    outline: none;  
+    box-sizing: border-box;  
+  }  
+  .guiHolder{  
+    position: fixed; 
+    width:200px; 
+    height:200px; 
+    right: 50px;  
+    top: 50px;  
+    border: 2px solid #333;  
+    background:#111; 
+    user-select: none; 
+    text-align:center;
+  }  
+  .titlebar{ 
+    color:#999; 
+    font-size:10pt; 
+    // background:#333; 
+    padding:5px; 
+    border-bottom:1px solid #333;
+    margin-bottom:5px;
+  } 
+  .txt{
+	background:none;
+	border:none;
+	color:#fff;
+	border:1px solid #333;
+  	margin-bottom:5px;
+  	padding:5px;
+  	// width:100%;
+  	background:#222;
+  	cursor:text;
+  }
+  .slider{  
+    width: 90%;  
+    cursor:pointer;
+  } 
+  `)
+}
+</script>
+
+</body>
+</html>

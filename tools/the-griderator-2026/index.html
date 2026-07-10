@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html>
+<head>
+	<title>the griderator 2026</title>
+	<meta charset="utf-8">
+	<!-- Compiled w/ P5LIVE, http://github.com/ffd8/p5live -->
+	<style type="text/css">
+		body{
+			margin:0;
+			overflow:hidden;
+		}
+		canvas{
+			position:fixed;
+			top:0;
+			left:0;
+			z-index:-1;
+			width:100vw;
+			height:100vh;
+			margin:0;
+		}
+	</style>
+	<script type="text/javascript">
+		// eco-mode = only render if window focused
+		window.onblur = function () {
+			noLoop();
+		};
+		window.onfocus = function () {
+			loop();
+		};
+	</script>
+<script type="text/javascript" src="https://cdn.jsdelivr.net/npm/p5@1/lib/p5.min.js"></script>
+</head>
+<body style="background: rgb(0, 0, 0);">
+
+<script type="text/javascript">
+//patternTool_012 (GUI)_FINAL
+
+/* CUSTOM FUNCTIONS FOR P5LIVE */
+// keep fullscreen if window resized
+function windowResized() {
+	resizeCanvas(windowWidth, windowHeight);
+}
+
+// custom ease function
+function ease(iVal, oVal, eVal){
+	return oVal += (iVal - oVal) * eVal;
+}
+
+// processing compatibility
+function println(msg){
+	print(msg);
+}
+
+
+// no p5sound
+
+var credits = {
+	names: [
+		'shannon.morrissey' // link to website if you have it <a href="URL" target="_blank">first.lastname</a> 
+	],
+	class: 'IDCE SW26',
+	description: `
+	
+	it's the griderator 2026! 
+	
+	change values, pick colors, and watch a simple grid transform into a mesmerizing creation 😀
+	`,
+}
+
+
+// sandbox - start
+/*
+
+TO DO:
+
+- make classes
+- send layers to hydra!
+
+
+THINGS TO THINK ABOUT:
+
+- arrays
+- objects
+- load images
+- eval('plain text') - use for drop downs and put into if statements
+
+WHERE THIS COULD GO
+- one direction: draw on a layer not main canvas - almost never want to draw on 
+	- button to take snapshot of current layer (pushes snapshot of layer to array, clears layer)
+		- create array called snapshots
+- another direction: - if i want layer to keep animating
+- classes - could make 2 grids at same time on top of each other
+	- could even have blend modes for each different grid!
+- images(aka layers in the array) blend modes
+
+*/
+
+// GLOBAL VARIABLES
+
+// sandbox - stop
+
+
+function setup() {
+	createCanvas(windowWidth, windowHeight)
+	//background(0)
+
+	// GLOBAL MODES
+	angleMode(DEGREES)
+	rectMode(CENTER)
+	//ellipseMode(RADIUS) // ellipseMode is CENTER by default
+
+
+	initGUI()
+
+	createButton('SAVE')
+		.parent(guiHolder)
+		.mousePressed(() => {
+			let timeStamp = new Date().toISOString().replace(/[^0-9]/g, '').slice(0, -3);
+			save(`griderator creation_${timeStamp}.png`)
+		})
+}
+
+function draw() {
+
+	//clear() // transparent bg
+
+	// default
+	background(pickerBGColor.color()) // colored bg if ON, permanent trails if completely OFF
+
+	// fading trails when alpha enabled. lower alpha = slower fade (i.e. more trails)
+	// tempBGColor = pickerBGColor.color()
+	// tempBGColor.setAlpha(10) // bgAlpha
+	// background(tempBGColor)
+
+	//rotate(sin(frameCount/2)*30)
+
+	// INITIALIZE VARIABLES
+	shape = 'square'
+	size = sliderSize.value() //  careful going lower than 20 = computer lag!
+	speed = sliderSpeed.value() // speed at which grid shapes move, larger = faster
+	rot = sliderRot.value() // how far shapes rotate, larger = farther, incl. multiple rotations
+	isStroke = true
+	isNoStroke = false
+	outlineWeight = sliderStrokeWeight.value()
+	isFill = true
+	isNoFill = false
+	fillColor = pickerFillColor.color()
+	strokeColor = pickerStrokeColor.color()
+	strokeOpacity = sliderStrokeOpacity.value() // max 255
+	fillOpacity = sliderFillOpacity.value() // max 255
+	rotAng = cos(frameCount * speed) * rot
+
+
+	// stroke and fill
+	if(isStroke && !isNoStroke) {
+		tempStrokeColor = pickerStrokeColor.color()
+		tempStrokeColor.setAlpha(strokeOpacity) // cannot chain setAlpha to 
+		stroke(tempStrokeColor)
+		strokeWeight(outlineWeight)
+	} else if(isNoStroke && !isStroke) {
+		noStroke()
+	} else {
+		print('please set acceptable stroke')
+	}
+	if(isFill && !isNoFill) {
+		tempFillColor = pickerFillColor.color()
+		tempFillColor.setAlpha(fillOpacity) // cannot chain setAlpha to 
+		fill(tempFillColor)
+	} else if(isNoFill && !isFill) {
+		noFill()
+	} else {
+		print('please set acceptable fill')
+	}
+
+	// x and y starting coords
+	x = 0
+	y = 0
+
+	// space between iterations
+	xGap = 0
+	yGap = 0
+
+	for(let i = 0; i < width + size; i += size) {
+		for(let j = 0; j < height + size; j += size) {
+			//rect(i, j, size)
+			push()
+			translate(i, j)
+			rotate(rotAng)
+			if(shape == 'ellipse') {
+				ellipse(x, y, size, size * 1.5)
+				x += xGap
+				y += yGap
+			} else if(shape == 'rectangle') {
+				rect(x, y, size, size * 2)
+				x += xGap
+				y += yGap
+			} else if(shape == 'square') {
+				square(x, y, size)
+				x += xGap
+				y += yGap
+			}
+			pop()
+		}
+	}
+}
+
+function initGUI() {
+
+	// create generic div (html container)
+	guiHolder = createDiv()
+		.class('guiHolder') // add class for styling via css
+
+	// make div that can drag panel
+	titleBar = createDiv(`
+	the griderator 2026<br><br>
+	===== CONTROLS =====
+	`)
+		.parent(guiHolder)
+		.class('titlebar')
+		.draggable(guiHolder) // can drag the parent div
+
+	// ** SLIDERS ** //
+	// size
+	labelSize = createDiv('size: 100')
+		.parent(guiHolder) // place inside gui div
+		.class('label') // class for css
+	sliderSize = createSlider(10, windowWidth, 100, 1)
+		.parent(guiHolder) // place inside gui div
+		.class('slider') // class for css
+		.input(function() {
+			labelSize.html('size: ' + sliderSize.value())
+		})
+	// rotation
+	labelRot = createDiv('rotation: 0')
+		.parent(guiHolder)
+		.class('label')
+	sliderRot = createSlider(0, 360, 0, 0.5)
+		.parent(guiHolder)
+		.class('slider')
+		.input(function() {
+			labelRot.html('rotation: ' + sliderRot.value())
+		})
+	// speed
+	labelSpeed = createDiv('speed: 0')
+		.parent(guiHolder)
+		.class('label')
+	sliderSpeed = createSlider(-30, 30, 0, 0.1)
+		.parent(guiHolder)
+		.class('slider')
+		.input(function() {
+			labelSpeed.html('speed: ' + sliderSpeed.value())
+		})
+	// bg color
+	labelBGColor = createDiv('background')
+		.parent(guiHolder)
+		.class('label')
+	pickerBGColor = createColorPicker('#000000')
+		.parent(guiHolder)
+		.class('slider')
+	// fill color
+	labelFillColor = createDiv('fill')
+		.parent(guiHolder)
+		.class('label')
+	pickerFillColor = createColorPicker('#000000')
+		.parent(guiHolder)
+		.class('slider')
+	// fill opacity
+	labelFillOpacity = createDiv('fill opacity: 255')
+		.parent(guiHolder)
+		.class('label')
+	sliderFillOpacity = createSlider(0, 255, 255, 1)
+		.parent(guiHolder)
+		.class('slider')
+		.input(function() {
+			labelFillOpacity.html('fill opacity: ' + sliderFillOpacity.value())
+		})
+	// stroke color
+	labelStrokeColor = createDiv('stroke')
+		.parent(guiHolder)
+		.class('label')
+	pickerStrokeColor = createColorPicker('#ffffff')
+		.parent(guiHolder)
+		.class('slider')
+	// stroke opacity
+	labelStrokeOpacity = createDiv('stroke opacity: 255')
+		.parent(guiHolder)
+		.class('label')
+	sliderStrokeOpacity = createSlider(0, 255, 255, 1)
+		.parent(guiHolder)
+		.class('slider')
+		.input(function() {
+			labelStrokeOpacity.html('stroke opacity: ' + sliderStrokeOpacity.value())
+		})
+	// stroke weight
+	labelStrokeWeight = createDiv('stroke weight: 1')
+		.parent(guiHolder)
+		.class('label')
+	sliderStrokeWeight = createSlider(0, 500, 1, 0.1) // *** how to make max val dependent on size?
+		.parent(guiHolder)
+		.class('slider')
+		.input(function() {
+			labelStrokeWeight.html('stroke weight: ' + sliderStrokeWeight.value())
+		})
+
+
+	// create 'style' tag for custom css (note `back ticks` for multi-line value!)
+	createElement('style', `
+	*{
+		font-family: monospace;
+		outline: none;
+		box-sizing: border-box;
+	}
+	.guiHolder{
+		position: fixed;
+		width: 200px;
+		height: 540px;
+		right: 50px;
+		top: 50px;
+		border: 2px solid #333;
+		background: #777;
+		user-select: none;
+		padding: 5px;
+	}
+	.titlebar{
+		color: #fff;
+		font-size: 10pt;
+		background: #333;
+		padding: 5px;
+		text-align: center;
+	}
+	.label{
+		color: #fff;
+		font-family: sans-serif;
+		font-size: 14px;
+		text-decoration: underline;
+		padding: 5px;
+	}
+	.slider {
+		width: 97%;
+	}
+	`)
+}
+
+// avoid drawing while using panel 
+function mouseIsPanel() {
+	let overPanel = true
+	let ghpos = guiHolder.position()
+	let ghsize = guiHolder.size()
+	let border = 25
+	if((mouseX <= ghpos.x - border || mouseX >= ghpos.x + ghsize.width + border) || (mouseY <= ghpos.y - border || mouseY >= ghpos.y + ghsize.height + border)) {
+		overPanel = false
+	}
+
+	return overPanel
+}
+</script>
+
+</body>
+</html>

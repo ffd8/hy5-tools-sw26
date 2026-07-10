@@ -1,0 +1,627 @@
+<!DOCTYPE html>
+<html>
+<head>
+	<title>chara-left arm move slider</title>
+	<meta charset="utf-8">
+	<!-- Compiled w/ P5LIVE, http://github.com/ffd8/p5live -->
+	<style type="text/css">
+		body{
+			margin:0;
+			overflow:hidden;
+		}
+		canvas{
+			position:fixed;
+			top:0;
+			left:0;
+			z-index:-1;
+			width:100vw;
+			height:100vh;
+			margin:0;
+		}
+	</style>
+	<script type="text/javascript">
+		// eco-mode = only render if window focused
+		window.onblur = function () {
+			noLoop();
+		};
+		window.onfocus = function () {
+			loop();
+		};
+	</script>
+<script type="text/javascript" src="https://cdn.jsdelivr.net/npm/p5@1/lib/p5.min.js"></script>
+</head>
+<body style="background: rgb(0, 0, 0);">
+
+<script type="text/javascript">
+//chara-left arm move slider
+
+/* CUSTOM FUNCTIONS FOR P5LIVE */
+// keep fullscreen if window resized
+function windowResized() {
+	resizeCanvas(windowWidth, windowHeight);
+}
+
+// custom ease function
+function ease(iVal, oVal, eVal){
+	return oVal += (iVal - oVal) * eVal;
+}
+
+// processing compatibility
+function println(msg){
+	print(msg);
+}
+
+
+// no p5sound /* for not using sound lib*/
+
+var credits = {
+	names: [
+		'<a href="https://selenehuang.com" target="_blank">first.lastname</a>'
+	],
+	class: 'IDCE SW26',
+	description: `BodyBuilder.v1
+	
+	Make your own non-human character using various 3D objects, textures, and sizes.
+	`
+}
+
+
+
+let dropdownShape, drawMode; // global var for select + drawing mode 
+let opts = ['sphere', 'cone', 'box', 'torus', 'cylinder'] // array of options 
+
+let dropdownMode
+let modes = ['color', 'image', 'webcam']
+
+let bodyModes = ['color', 'image']
+
+
+let capture, scl = 1,
+	rot = 0
+
+function setup() {
+	createCanvas(windowWidth, windowHeight, WEBGL);
+	background(0, 0, 0, 0)
+
+	mainGui()
+	angleMode(DEGREES)
+
+
+	rectMode(CENTER);
+	stroke(255);
+	// noFill();
+
+}
+
+function draw() {
+	orbitControl(3)
+	clear()
+
+	push() //drawing the head
+	// noStroke()
+	let headScale = 1
+
+	translate(head.x, head.y - body.size / 2)
+
+	if(head.mode == 'color') {
+		fill(colorPicker.color()) //colorpicker.color()
+	} else if(head.mode == 'image') {
+		texture(head.layer)
+	} else if(head.mode == 'webcam') {
+		texture(webcamCapture) //texture(webcamCapture) -- check _input_webcam
+	}
+
+	if(head.shape == 'sphere') {
+		headScale = 0.6
+	}
+	if(head.shape == 'torus') {
+		headScale = 0.5
+	}
+
+	if(head.shape == 'torus') {
+		// translate(head.x, head.y)
+		eval(head.shape)(head.size * headScale, 40)
+	}
+	// } else if(head.shape == 'cylinder') {
+	// 	eval(head.shape)(head.size * headScale, 250)
+	// }
+	else {
+		eval(head.shape)(head.size * headScale)
+	}
+
+	// eval(head.shape)(head.size) //draws shape, set style before this!!
+	// if(head.mode == 'image') {
+	// 	fill(0)
+	// }
+	// else{eval(head.shape)(head.size)} //eval means evaluate and tells plain text to execute as code
+	pop()
+
+	let bodyScale = 1
+
+	push() //drawing the body
+
+	stroke(255)
+
+
+	translate(body.x, body.y)
+
+	if(body.mode == 'color') {
+		fill(bodyColorPicker.color())
+	} else if(body.mode == 'image') {
+		texture(body.layer)
+	}
+
+	if(body.shape == 'sphere') {
+		bodyScale = 0.6
+	}
+	if(body.shape == 'torus') {
+		bodyScale = 0.7
+	}
+
+	if(head.shape == 'cylinder' && body.shape == 'cone') {
+		bodyScale = 1.2
+	}
+	if(head.shape == 'cylinder' && body.shape == 'box') {
+		bodyScale = 1.2
+	}
+
+
+	if(body.shape == 'torus') {
+		eval(body.shape)(body.size * bodyScale, 50)
+	} else if(body.shape == 'cylinder') {
+		eval(body.shape)(body.size * bodyScale, 150)
+	} else {
+		eval(body.shape)(body.size * bodyScale)
+	}
+	// eval(body.shape)(body.size)
+	pop()
+
+	push() //drawing the leftArm
+	// noStroke()
+	let leftArmScale = 1
+
+	translate(leftArm.x - body.size/3, leftArm.y)
+	rotateX(leftArm.rotateX)
+	rotateY(leftArm.rotateY)
+	rotateZ(leftArm.rotateZ)
+	// rotate(leftArm.rotateX, leftArm.rotateY, leftArm.rotateZ)
+	if(leftArm.mode == 'color') {
+		fill(leftArmColorPicker.color()) //colorpicker.color()
+	} else if(leftArm.mode == 'image') {
+		texture(leftArm.layer)
+	}
+	eval(leftArm.shape)(leftArm.size * leftArmScale)
+
+	pop()
+
+
+}
+
+
+
+
+function mainGui() {
+	// by never declaring vars above, they become global.. js hack! 
+	// create generic div (html container)  
+	guiHolder = createDiv()
+		.class('guiHolder') // add class for styling via CSS  
+
+	// make div that can drag panel 
+	titleBar = createDiv('BodyBuilder.v1')
+		.parent(guiHolder)
+		.class('titlebar')
+	// .draggable(guiHolder) // can drag the parent div 
+
+	//use styled div as label  
+	createDiv('Head')
+		.parent(guiHolder) // place inside gui div  
+		.class('label') // class for CSS  
+
+	//GUI head
+	head = {
+		x: 0,
+		y: height * -.1,
+		shape: 'cone', //add dropdown menu for different shapes
+		size: width * 0.08,
+		mode: 'color', //dropdown?
+	}
+	head.layer = createGraphics(head.size, head.size) //this means self
+
+	dropdownShape = createSelect() // create dropdown 
+		.parent(guiHolder)
+		.class('dropdownShape')
+	//cycle array to add options 
+	for(let o of opts) {
+		dropdownShape.option(o)
+	}
+
+
+	// initial with random option 
+	head.shape = random(opts)
+	dropdownShape.value(head.shape)
+
+	// set drawMode var on change 
+	dropdownShape.changed(function() {
+		head.shape = this.value()
+	});
+
+	createElement('br').parent(guiHolder)
+
+
+	sliderHead = createSlider(width * 0.01, width * 0.2, head.size, 0.01)
+		.parent(guiHolder).input(function() {
+			head.size = this.value()
+		})
+
+	createElement('br').parent(guiHolder)
+
+
+	dropdownMode = createSelect()
+		// dropdownMode.position(width/2, 200);
+		.parent(guiHolder)
+		.class('dropdownMode')
+
+	for(let m of modes) {
+		dropdownMode.option(m)
+	}
+
+	// head.mode = random(modes)
+	// dropdownMode.value(head.mode)
+
+	dropdownMode.changed(function() {
+		head.mode = this.value()
+		colorPicker.hide()
+		inputHead.hide()
+		if(head.mode == 'color') {
+			colorPicker.show()
+		}
+		if(head.mode == 'image') {
+			inputHead.show()
+		}
+	});
+
+	createElement('br').parent(guiHolder)
+
+	colorPicker = createColorPicker('#ed225d')
+		// colorPicker.position(width/2, 150)
+		.parent(guiHolder)
+		.class('colorPicker')
+
+	webcamCapture = createCapture(VIDEO)
+	webcamCapture.size(0, head.size)
+	webcamCapture.hide() // hide raw camera
+
+	inputHead = createFileInput(function(file) {
+			if(file.type === 'image') {
+				img = createImg(file.data, '');
+				// print(img.width)
+				imageScale = head.size / img.width
+				head.layer.image(img, 0, 0, img.width * imageScale, img.height * imageScale)
+				img.hide();
+			} else {
+				img = null;
+			}
+		})
+		.hide()
+		.parent(guiHolder)
+		.class('imageinput')
+
+	createElement('br').parent(guiHolder)
+	createElement('br').parent(guiHolder)
+
+
+	//GUI body
+	//use styled div as label  
+	createDiv('Body')
+		.parent(guiHolder) // place inside gui div  
+		.class('label') // class for CSS  
+
+	body = {
+		x: 0,
+		y: 0,
+		shape: 'cone', //add dropdown menu for different shapes
+		size: width * 0.09,
+		mode: 'color', //dropdown?
+		offset: head.size
+	}
+	body.layer = createGraphics(body.size, body.size) //this means self
+
+	dropdownShape = createSelect() // create dropdown 
+		.parent(guiHolder)
+		.class('dropdownShape')
+	//cycle array to add options 
+	for(let o of opts) {
+		dropdownShape.option(o)
+	}
+
+	// initial with random option 
+	body.shape = random(opts)
+	dropdownShape.value(body.shape)
+
+	// set drawMode var on change 
+	dropdownShape.changed(function() {
+		body.shape = this.value()
+	});
+
+	createElement('br').parent(guiHolder)
+
+	sliderBody = createSlider(width * 0.01, width * 0.2, body.size, 0.01)
+		.parent(guiHolder).input(function() {
+			body.size = this.value()
+		})
+
+	createElement('br').parent(guiHolder)
+
+	dropdownMode = createSelect()
+		// dropdownMode.position(width/2, 200);
+		.parent(guiHolder)
+		.class('dropdownMode')
+
+	for(let bm of bodyModes) {
+		dropdownMode.option(bm)
+	}
+
+	// head.mode = random(modes)
+	// dropdownMode.value(head.mode)
+
+	dropdownMode.changed(function() {
+		body.mode = this.value()
+		bodyColorPicker.hide()
+		inputBody.hide()
+		if(body.mode == 'color') {
+			bodyColorPicker.show()
+		}
+		if(body.mode == 'image') {
+			inputBody.show()
+		}
+	});
+
+	createElement('br').parent(guiHolder)
+
+	bodyColorPicker = createColorPicker('#72bf50')
+		// bodyColorPicker.position(width/2, 150)
+		.parent(guiHolder)
+		.class('colorPicker')
+
+	inputBody = createFileInput(function(file) {
+			if(file.type === 'image') {
+				img = createImg(file.data, '');
+				// print(img.height)
+				bodyImageScale = body.size / img.width
+				body.layer.image(img, 0, 0, img.width * bodyImageScale, img.height * bodyImageScale * 2)
+				img.hide();
+			} else {
+				img = null;
+			}
+		})
+		.hide()
+		.parent(guiHolder)
+		.class('input-body')
+
+	createElement('br').parent(guiHolder)
+	createElement('br').parent(guiHolder)
+
+	createDiv('Head Position')
+		.parent(guiHolder) // place inside gui div  
+		.class('label') // class for CSS  
+
+
+	sliderHeadY = createSlider(height * -0.2, height * 0.2, head.y + 1.4, 0.01)
+		.parent(guiHolder).input(function() {
+			head.y = this.value()
+		})
+
+	createElement('br').parent(guiHolder)
+	createElement('br').parent(guiHolder)
+
+
+
+
+	//GUI leftArm
+
+	createDiv('Left Arm')
+		.parent(guiHolder) // place inside gui div  
+		.class('label') // class for CSS  
+
+	leftArm = {
+		x: body.size * -1,
+		y: body.y,
+		shape: 'cone', //add dropdown menu for different shapes
+		size: width * 0.04,
+		mode: 'color', //dropdown?
+		rotateX: 0,
+		rotateY: 0,
+		rotateZ: 0,
+	}
+	leftArm.layer = createGraphics(leftArm.size, leftArm.size) //this means self
+
+	dropdownShape = createSelect() // create dropdown 
+		.parent(guiHolder)
+		.class('dropdownShape')
+	//cycle array to add options 
+	for(let o of opts) {
+		dropdownShape.option(o)
+	}
+
+
+	// initial with random option 
+	leftArm.shape = random(opts)
+	dropdownShape.value(leftArm.shape)
+
+	// set drawMode var on change 
+	dropdownShape.changed(function() {
+		leftArm.shape = this.value()
+	});
+
+	createElement('br').parent(guiHolder)
+
+
+	sliderLeftArm = createSlider(width * 0.01, width * 0.2, leftArm.size, 0.01)
+		.parent(guiHolder).input(function() {
+			leftArm.size = this.value()
+		})
+
+	createElement('br').parent(guiHolder)
+
+
+	dropdownMode = createSelect()
+		// dropdownMode.position(width/2, 200);
+		.parent(guiHolder)
+		.class('dropdownMode')
+
+	for(let LA of bodyModes) {
+		dropdownMode.option(LA)
+	}
+
+	// head.mode = random(modes)
+	// dropdownMode.value(head.mode)
+
+	dropdownMode.changed(function() {
+		leftArm.mode = this.value()
+		leftArmColorPicker.hide()
+		inputLeftArm.hide()
+		if(leftArm.mode == 'color') {
+			leftArmColorPicker.show()
+		}
+		if(leftArm.mode == 'image') {
+			inputLeftArm.show()
+		}
+	});
+
+	createElement('br').parent(guiHolder)
+
+	leftArmColorPicker = createColorPicker('#20335d')
+		// colorPicker.position(width/2, 150)
+		.parent(guiHolder)
+		.class('colorPicker')
+
+	inputLeftArm = createFileInput(function(file) {
+			if(file.type === 'image') {
+				img = createImg(file.data, '');
+				// print(img.width)
+				imageScale = head.size / img.width
+				leftArm.layer.image(img, 0, 0, img.width * imageScale, img.height * imageScale)
+				img.hide();
+			} else {
+				img = null;
+			}
+		})
+		.hide()
+		.parent(guiHolder)
+		.class('imageinput')
+
+	createElement('br').parent(guiHolder)
+	createElement('br').parent(guiHolder)
+
+	createDiv('Left Arm Rotation X, Y, Z')
+		.parent(guiHolder) // place inside gui div  
+		.class('label') // class for CSS  
+
+	createElement('br').parent(guiHolder)
+
+	sliderLeftArmRotateX = createSlider(width * 0.01, width * 0.2, leftArm.rotateX, 0.01)
+		.parent(guiHolder).input(function() {
+			leftArm.rotateX = this.value()
+		})
+
+	createElement('br').parent(guiHolder)
+
+
+	sliderLeftArmRotateY = createSlider(width * 0.01, width * 0.2, leftArm.rotateY, 0.01)
+		.parent(guiHolder).input(function() {
+			leftArm.rotateY = this.value()
+		})
+
+	createElement('br').parent(guiHolder)
+
+
+	sliderLeftArmRotateZ = createSlider(width * 0.01, width * 0.2, leftArm.rotateZ, 0.01)
+		.parent(guiHolder).input(function() {
+			leftArm.rotateZ = this.value()
+		})
+
+	createElement('br').parent(guiHolder)
+	createElement('br').parent(guiHolder)
+
+createDiv('Left Arm Position')
+		.parent(guiHolder) // place inside gui div  
+		.class('label') // class for CSS  
+
+
+	sliderLeftArmX = createSlider(width * -0.2, width * 0.2, width.y + 1.4, 0.01)
+		.parent(guiHolder).input(function() {
+			leftArm.x = this.value()
+		})
+
+	createElement('br').parent(guiHolder)
+	createElement('br').parent(guiHolder)
+	
+	createButton('SAVE')
+		// .position(width/2, 30)
+		.mousePressed(() => {
+			let timeStamp = new Date().toISOString().replace(/[^0-9]/g, '').slice(0, -3);
+			save(`amaaazingtool_${timeStamp}.png`)
+			// H.save() // use if HY5 hydra layer save
+		})
+		.parent(guiHolder)
+		.save
+
+	// create 'style' tag for custom css (note `backticks` for multi-line value!)  
+	createElement('style', `  
+  *{  
+    font-family:monospace; 
+    outline: none;  
+    box-sizing: border-box;  
+  }  
+  .guiHolder{  
+    position: fixed; 
+    width:300px; 
+    height: 700px; 
+    right: 50px;  
+    top: 50px;  
+    border: 2px solid #333;  
+    background:#777; 
+    user-select: none; 
+    text-align: center;
+  }  
+  .titlebar{ 
+    color:#fff; 
+    font-size:10pt; 
+    background:#333; 
+    padding:5px; 
+  } 
+  .label{  
+    color:#fff;  
+    font-family:sans-serif;  
+    font-size:10pt;  
+    text-decoration: none;  
+    padding:5px;  
+  } 
+  .slider{  
+    width: 90%;  
+  }
+  
+  .imageinput{
+  	align:center;
+  }
+  
+  `)
+
+}
+
+function mouseIsPanel() {
+	let overPanel = true
+	let ghpos = guiHolder.position()
+	let ghsize = guiHolder.size()
+	let border = 25
+	if((mouseX <= ghpos.x - border || mouseX >= ghpos.x + ghsize.width + border) || (mouseY <= ghpos.y - border || mouseY >= ghpos.y + ghsize.height + border)) {
+		overPanel = false
+	}
+
+	return overPanel
+
+}
+</script>
+
+</body>
+</html>

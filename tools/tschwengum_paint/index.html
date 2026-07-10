@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html>
+<head>
+	<title>Tschwengum Paint 16</title>
+	<meta charset="utf-8">
+	<!-- Compiled w/ P5LIVE, http://github.com/ffd8/p5live -->
+	<style type="text/css">
+		body{
+			margin:0;
+			overflow:hidden;
+		}
+		canvas{
+			position:fixed;
+			top:0;
+			left:0;
+			z-index:-1;
+			width:100vw;
+			height:100vh;
+			margin:0;
+		}
+	</style>
+	<script type="text/javascript">
+		// eco-mode = only render if window focused
+		window.onblur = function () {
+			noLoop();
+		};
+		window.onfocus = function () {
+			loop();
+		};
+	</script>
+<script type="text/javascript" src="https://cdn.jsdelivr.net/npm/p5@1/lib/p5.min.js"></script>
+</head>
+<body style="background: rgb(0, 0, 0);">
+
+<script type="text/javascript">
+//Tschwengum Paint 16
+
+/* CUSTOM FUNCTIONS FOR P5LIVE */
+// keep fullscreen if window resized
+function windowResized() {
+	resizeCanvas(windowWidth, windowHeight);
+}
+
+// custom ease function
+function ease(iVal, oVal, eVal){
+	return oVal += (iVal - oVal) * eVal;
+}
+
+// processing compatibility
+function println(msg){
+	print(msg);
+}
+
+
+// no p5sound
+// p5=2
+
+var credits = {
+	names: [
+		'<a href="https://www.georglendorff.com/" target="_blank">georg.lendorff</a>'
+	],
+	class: 'IDCE SW26',
+	description: `Tschwengum Paint does what it says on the box. No added sugar. Consume with consideration.`
+}
+
+
+let perfectPainting = [];
+let cutoff = 5000;
+let blurCounter = 1
+let niceRender = true
+let niceRenderCounter = 1
+let explode = false
+let explodePick = 1
+let helpingHandHelping = false
+let helpingHandCounter = 1
+let help = 1
+let alphaDog = 50
+let helpingHand = ["Good luck!", "Let's go for drinks", "Are you sure?", "Can you make a living with that?", "That's it?", "Have you heard of Malewitsch?", "Who is representing you?", "Did you pay for that ip?"]
+
+
+
+function setup() {
+	createCanvas(windowWidth, windowHeight);
+
+	createButton('CLEAR (ALLWAYS REFRESHING)')
+		.position(width / 2 - 240, 8)
+		.mousePressed(() => {
+		clear
+		perfectPainting = []
+		})
+
+	createButton('SAVE (REALLY?)')
+		.position(width / 2, 8)
+		.mousePressed(() => {
+			save('tschwengum.png')
+		})
+
+	createButton('SUPER SIZE IT')
+		.position(width / 2 + 136, 8)
+		.mousePressed(() => {
+			
+		for(let item of perfectPainting) {
+			// item.x = item.x *1.2 -width/1.2
+			// item.y = item.y *1.2 -height/1.2
+			item.size = item.id/2
+			}
+			
+		})
+			createButton('HAPPY DOG')
+		.position(width / 2 + 260, 8)
+		.mousePressed(() => {
+			
+		for(let item of perfectPainting) {
+			// item.x = item.x *1.2 -width/1.2
+			// item.y = item.y *1.2 -height/1.2
+			item.size = 12
+			}
+			
+		})
+}
+
+
+
+
+function draw() {
+	background(0, 0, 0, 50);
+
+
+	if(niceRender) {
+		for(let item of perfectPainting) {
+			t = abs(mouseX - item.x) + abs(mouseY - item.y)
+			r = 255 - t
+			g = t - 50
+			b = 128
+			fill(r, g, b)
+			stroke(0, 0, 0)
+			ellipse(item.x, item.y, noise(frameCount * .01) * item.size)
+			if(t < 400) {
+				item.x = item.x + cos(frameCount / 100) * t / 600
+				item.y = item.y + sin(frameCount / 100) * t / 600
+			}
+		}
+
+		// perfectPainting[5].size+=1
+		// perfectPainting.splice(5,1)
+
+	} else {
+		for(let item of perfectPainting) {
+			t = abs(mouseX - item.x) + abs(mouseY - item.y)
+			r = 255
+			g = t - 50
+			b = 128
+			fill(r, g, b)
+			push()
+			translate(item.x, item.y)
+			rectMode(CENTER)
+			rotate(sin(frameCount / 10000) * 90 + item.id)
+			stroke(0, 120, 255)
+			noStroke()
+			// blendMode(MULTIPLY)
+			rect(0, 0, noise(frameCount * .01) * item.size)
+			pop()
+			if(t < 400) {
+				item.x = item.x + cos(frameCount / 100) * t / 600
+				item.y = item.y + sin(frameCount / 100) * t / 600
+			}
+		}
+	}
+
+
+
+
+	// Red Flashes
+	if(random(1, 500) < 2) {
+		background(255, 0, 0, 10)
+	}
+
+	// Blur for a while
+	if(random(1, 100) < 1.1) {
+		blurCounter = 100
+	}
+	if(blurCounter > 1) {
+		filter(BLUR, 20)
+		blurCounter = blurCounter - 1
+	}
+
+	// Ugly for a while
+	if(random(1, 100) < 1.5) {
+		niceRenderCounter = 40
+	}
+	if(niceRenderCounter > 1) {
+		niceRender = false
+		niceRenderCounter = niceRenderCounter - 1
+	} else {
+		niceRender = true
+	}
+
+	// Random Ball Explodes
+	if(random(1, 100) < 1.5 && explode == false) {
+		explode = true
+		explodePick = int(random(1, perfectPainting.length))
+	}
+	if(perfectPainting.length > 20 && explode) {
+		perfectPainting[explodePick].size += 12
+		if(perfectPainting[explodePick].size > 800) {
+			perfectPainting.splice(explodePick, 1)
+			// background(255, 0, 255)
+			explode = false
+		}
+	}
+
+
+
+	// Helping Hand
+
+	if(random(1, 100) < 1.2 && !helpingHandHelping) {
+		helpingHandCounter = 400
+		help = int(random(0, helpingHand.length))
+	}
+
+	if(helpingHandCounter > 2) {
+		helpingHandHelping = true
+		helpingHandCounter = helpingHandCounter - 1
+	} else {
+		helpingHandHelping = false
+	}
+
+	if(helpingHandHelping) {
+		// background(0, 0, 255, 80)
+		push()
+		textSize(80);
+		textAlign(CENTER)
+		fill(255);
+		strokeWeight(8)
+		text(helpingHand[help], width / 2, height / 8 + 40);
+		pop()
+	}
+
+	// spirograph(sin(frameCount/100), cos(frameCount/100), 0, 0, 0)
+
+
+
+
+	// if(random(1, 100) < 1.5) {
+	// 	niceRenderCounter = 40
+	// }
+	// if(niceRenderCounter > 1) {
+	// 	niceRender = false
+	// 	niceRenderCounter = niceRenderCounter - 1
+	// } else {
+	// 	niceRender = true
+	// }
+
+
+	if(mouseIsPressed && mouseY > 40) {
+		let data = {
+			x: mouseX,
+			y: mouseY,
+			id: frameCount % cutoff,
+			type: 1,
+			size: 100
+			// c: myPicker.color()
+		}
+		perfectPainting.push(data)
+	}
+
+	if(perfectPainting.length > cutoff) {
+		perfectPainting.splice(0, 1)
+	}
+	// filter(BLUR, 20)
+}
+
+// function repaint() {
+// 	let g = random(255);
+// 	background(g);
+// }
+
+
+// let c = myPicker.color();
+// background(c);
+</script>
+
+</body>
+</html>

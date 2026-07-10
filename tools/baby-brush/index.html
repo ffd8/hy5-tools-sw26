@@ -1,0 +1,2961 @@
+<!DOCTYPE html>
+<html>
+<head>
+	<title>random system003(atan2)_002</title>
+	<meta charset="utf-8">
+	<!-- Compiled w/ P5LIVE, http://github.com/ffd8/p5live -->
+	<style type="text/css">
+		body{
+			margin:0;
+			overflow:hidden;
+		}
+		canvas{
+			position:fixed;
+			top:0;
+			left:0;
+			z-index:-1;
+			width:100vw;
+			height:100vh;
+			margin:0;
+		}
+	</style>
+	<script type="text/javascript">
+		// eco-mode = only render if window focused
+		window.onblur = function () {
+			noLoop();
+		};
+		window.onfocus = function () {
+			loop();
+		};
+	</script>
+<script type="text/javascript" src="https://cdn.jsdelivr.net/npm/p5@1/lib/p5.min.js"></script>
+<script type="text/javascript" src="https://cdn.jsdelivr.net/gh/processing/p5.js-sound/lib/p5.sound.min.js"></script>
+</head>
+<body style="background: rgb(255, 255, 255);">
+
+<script type="text/javascript">
+//random system003(atan2)_002
+
+/* CUSTOM FUNCTIONS FOR P5LIVE */
+// keep fullscreen if window resized
+function windowResized() {
+	resizeCanvas(windowWidth, windowHeight);
+}
+
+// custom ease function
+function ease(iVal, oVal, eVal){
+	return oVal += (iVal - oVal) * eVal;
+}
+
+// processing compatibility
+function println(msg){
+	print(msg);
+}
+
+
+var credits = { 
+	names : [ 
+		'Gao.Yufeng' // link to website if you have it <a href="URL" target="_blank">first.lastname</a> 
+	] 
+	,class : 'IDCE SW26' 
+	,description : `Baby Brush is an interactive generative painting project developed using p5.js. 
+	It transforms mouse movement into free and unpredictable visual traces through random brushstrokes, 
+	dynamic trajectories, and various digital brushes. The "Baby" in the project name symbolizes the 
+	untrained, intuitive exploration of an infant: each stroke is accidental, without fixed rules, 
+	and difficult to perfectly replicate. Users are both creators and participants in the random process, 
+	creating a unique digital painting experience that straddles the line between control and loss of control.` 
+	
+	
+} 
+
+
+
+
+
+let smoothX
+let smoothY
+let smoothSize = 10
+let smoothAngle = 0
+let hasLastAngle = false
+let vx = 0
+let vy = 0
+
+let dirX = 1
+let dirY = 0
+
+let isErasing = false
+let eraserEl
+let modeEl
+
+let history = []
+
+// ===============================
+// 笔刷类型
+// Q = 基础圆头笔刷
+// W = 柔软 Bezier 笔刷
+// R = 中国书法水墨毛笔
+// T = 干枯飞白毛笔
+// ===============================
+let brushType = 3
+
+
+let motionType = 1
+
+let inkLoad = 1.0
+
+// Clifford attractor 内部状态
+let cliffX = 0.1
+let cliffY = 0.1
+
+const brushNames = {
+    1: 'Q Basic round brush',
+    2: 'W Random small ball brush',
+    3: 'R Chinese calligraphy ink brush',
+    4: 'T Chinese dry and white-haired writing brush'
+}
+
+const motionNames = {
+    1: '1 Tracking trajectory',
+    2: '2 Spiral trajectory',
+    3: '3 Attraction trajectory',
+    4: '4 Spring inertial trajectory',
+    5: '5 cos refracted trajectory',
+    6: '6 sin/cos trajectory',
+    7: '7 bezier trajectory',
+    8: '8 Avoiding the turning back trajectory'
+}
+
+function setup() {
+    createCanvas(windowWidth, windowHeight)
+    background(255)
+
+    smoothX = mouseX
+    smoothY = mouseY
+
+    eraserEl = createDiv('')
+    eraserEl.style('position', 'fixed')
+    eraserEl.style('pointer-events', 'none')
+    eraserEl.style('border', '1.5px solid rgba(80,80,80,0.75)')
+    eraserEl.style('border-radius', '50%')
+    eraserEl.style('width', '50px')
+    eraserEl.style('height', '50px')
+    eraserEl.style('transform', 'translate(-50%, -50%)')
+    eraserEl.style('display', 'none')
+    eraserEl.style('z-index', '999')
+
+    modeEl = createDiv('')
+    modeEl.style('position', 'fixed')
+    modeEl.style('left', '16px')
+    modeEl.style('top', '66px')
+    modeEl.style('padding', '8px 12px')
+    modeEl.style('font-family', 'monospace')
+    modeEl.style('font-size', '13px')
+    modeEl.style('background', 'rgba(255,255,255,0.78)')
+    modeEl.style('border', '1px solid rgba(0,0,0,0.15)')
+    modeEl.style('border-radius', '8px')
+    modeEl.style('pointer-events', 'none')
+    modeEl.style('z-index', '999')
+    modeEl.style('line-height', '1.6')
+
+    updateModeText()
+}
+
+function draw() {
+    if (isErasing) {
+        eraserEl.style('left', mouseX + 'px')
+        eraserEl.style('top', mouseY + 'px')
+
+        if (mouseIsPressed) {
+            stroke(255)
+            strokeWeight(50)
+            strokeCap(ROUND)
+            strokeJoin(ROUND)
+            line(pmouseX, pmouseY, mouseX, mouseY)
+        }
+
+        resetBrush()
+        return
+    }
+
+    if (!mouseIsPressed) {
+        resetBrush()
+        return
+    }
+
+    let speed = dist(mouseX, mouseY, pmouseX, pmouseY)
+
+    let targetSize = constrain(
+        map(speed, 0, 80, 2, 70),
+        2,
+        70
+    )
+
+    smoothSize = lerp(
+        smoothSize,
+        targetSize,
+        random(0.08, 0.22)
+    )
+
+    if (motionType === 1) {
+        moveAtan2Pursuit(speed)
+    }
+
+    if (motionType === 2) {
+        moveRoseSpiral(speed)
+    }
+
+    if (motionType === 3) {
+        moveCliffordAttractor(speed)
+    }
+
+    if (motionType === 4) {
+        moveSpring(speed)
+    }
+
+    if (motionType === 5) {
+        moveAcosRefraction(speed)
+    }
+
+    if (motionType === 6) {
+        moveSinCosField(speed)
+    }
+
+    if (motionType === 7) {
+        moveBezierPath(speed)
+    }
+
+    if (motionType === 8) {
+        moveAvoidance(speed)
+    }
+}
+
+
+// =====================================================
+// 运动轨迹 1：atan2 经典追踪轨迹
+// =====================================================
+function moveAtan2Pursuit(speed) {
+    let oldX = smoothX
+    let oldY = smoothY
+
+    let dx = mouseX - smoothX
+    let dy = mouseY - smoothY
+    let d = dist(mouseX, mouseY, smoothX, smoothY)
+
+    if (d < 0.6) return
+
+    let targetAngle = atan2(dy, dx)
+
+    if (!hasLastAngle) {
+        smoothAngle = targetAngle
+        hasLastAngle = true
+    }
+
+    smoothAngle = smoothAngleLerp(
+        smoothAngle,
+        targetAngle,
+        random(0.04, 0.16)
+    )
+
+    let step = d * random(0.10, 0.40)
+
+    smoothX += cos(smoothAngle) * step
+    smoothY += sin(smoothAngle) * step
+
+    drawBrushSegment(oldX, oldY, smoothX, smoothY, speed)
+}
+
+
+// =====================================================
+// 运动轨迹 2：rose spiral 极坐标玫瑰螺旋轨迹
+// 数学灵感：r = cos(kθ)
+// =====================================================
+function moveRoseSpiral(speed) {
+    let oldX = smoothX
+    let oldY = smoothY
+
+    let dx = mouseX - smoothX
+    let dy = mouseY - smoothY
+    let d = sqrt(dx * dx + dy * dy)
+
+    if (d < 0.6) return
+
+    let baseAngle = atan2(dy, dx)
+
+    let theta = frameCount * 0.75 + d * 0.18
+
+    let k = 5
+    let rose = cos(k * theta)
+
+    let radius = constrain(d * 0.92, 10, 130)
+    radius *= 0.45 + 0.55 * abs(rose)
+
+    let sideAngle = baseAngle + HALF_PI
+
+    let orbitX =
+        mouseX
+        - cos(baseAngle) * radius * 0.35
+        + cos(theta) * radius * rose
+        + cos(sideAngle) * sin(theta * 1.7) * radius * 0.42
+
+    let orbitY =
+        mouseY
+        - sin(baseAngle) * radius * 0.35
+        + sin(theta) * radius * rose
+        + sin(sideAngle) * sin(theta * 1.7) * radius * 0.42
+
+    let follow = random(0.065, 0.066)
+
+    smoothX = lerp(smoothX, orbitX, follow)
+    smoothY = lerp(smoothY, orbitY, follow)
+
+    drawBrushSegment(oldX, oldY, smoothX, smoothY, speed)
+}
+
+
+// =====================================================
+// 运动轨迹 3：Clifford strange attractor 奇异吸引子轨迹
+// 公式：
+// x' = sin(a * y) + c * cos(a * x)
+// y' = sin(b * x) + d * cos(b * y)
+// =====================================================
+function moveCliffordAttractor(speed) {
+    let oldX = smoothX
+    let oldY = smoothY
+
+    let dx = mouseX - smoothX
+    let dy = mouseY - smoothY
+    let distanceToMouse = sqrt(dx * dx + dy * dy)
+
+    if (distanceToMouse < 0.6) return
+
+    let a = 1.72 + sin(frameCount * 0.006) * 0.28
+    let b = 1.36 + cos(frameCount * 0.005) * 0.24
+    let c = 1.48 + sin(frameCount * 0.004) * 0.22
+    let dParam = 1.21 + cos(frameCount * 0.007) * 0.26
+
+    let nextX = sin(a * cliffY) + c * cos(a * cliffX)
+    let nextY = sin(b * cliffX) + dParam * cos(b * cliffY)
+
+    cliffX = lerp(cliffX, nextX, random(0.55, 0.82))
+    cliffY = lerp(cliffY, nextY, random(0.55, 0.82))
+
+    let scale = constrain(
+        map(distanceToMouse, 0, 650, 18, 155),
+        18,
+        155
+    )
+
+    let attractorX = mouseX + cliffX * scale
+    let attractorY = mouseY + cliffY * scale
+
+    let pull = map(
+        constrain(distanceToMouse, 0, 600),
+        0,
+        600,
+        0.045,
+        0.22
+    )
+
+    let chaos = map(
+        constrain(speed, 0, 90),
+        0,
+        90,
+        0.85,
+        1.45
+    )
+
+    smoothX = lerp(smoothX, attractorX, pull * chaos)
+    smoothY = lerp(smoothY, attractorY, pull * chaos)
+
+    drawBrushSegment(oldX, oldY, smoothX, smoothY, speed)
+}
+
+
+// =====================================================
+// 运动轨迹 4：spring 弹簧惯性轨迹
+// =====================================================
+function moveSpring(speed) {
+    let oldX = smoothX
+    let oldY = smoothY
+
+    let dx = mouseX - smoothX
+    let dy = mouseY - smoothY
+
+    let pull = random(0.006, 0.035)
+    let damping = random(0.72, 0.91)
+
+    vx += dx * pull
+    vy += dy * pull
+
+    let sideX = -vy
+    let sideY = vx
+    let sideAmount = random(-0.012, 0.012)
+
+    vx += sideX * sideAmount
+    vy += sideY * sideAmount
+
+    vx *= damping
+    vy *= damping
+
+    smoothX += vx
+    smoothY += vy
+
+    drawBrushSegment(oldX, oldY, smoothX, smoothY, speed)
+}
+
+
+// =====================================================
+// 运动轨迹 5：acos 折射轨迹
+// =====================================================
+function moveAcosRefraction(speed) {
+    let oldX = smoothX
+    let oldY = smoothY
+
+    let dx = mouseX - smoothX
+    let dy = mouseY - smoothY
+    let d = sqrt(dx * dx + dy * dy)
+
+    if (d < 0.6) return
+
+    let ratio = constrain(dx / d, -1, 1)
+    let angle = acos(ratio)
+
+    if (dy < 0) {
+        angle = -angle
+    }
+
+    let refraction = sin(frameCount * 0.08 + d * 0.04) * random(0.08, 0.45)
+    angle += refraction
+
+    let targetX = cos(angle)
+    let targetY = sin(angle)
+
+    dirX = lerp(dirX, targetX, random(0.08, 0.50))
+    dirY = lerp(dirY, targetY, random(0.08, 0.50))
+
+    let len = sqrt(dirX * dirX + dirY * dirY)
+
+    if (len > 0) {
+        dirX /= len
+        dirY /= len
+    }
+
+    let step = d * random(0.08, 0.255)
+
+    smoothX += dirX * step
+    smoothY += dirY * step
+
+    drawBrushSegment(oldX, oldY, smoothX, smoothY, speed)
+}
+
+
+// =====================================================
+// 运动轨迹 6：sin/cos 流场轨迹
+// =====================================================
+function moveSinCosField(speed) {
+    let oldX = smoothX
+    let oldY = smoothY
+
+    let dx = mouseX - smoothX
+    let dy = mouseY - smoothY
+    let d = sqrt(dx * dx + dy * dy)
+
+    if (d < 0.6) return
+
+    let pullX = dx / d
+    let pullY = dy / d
+
+    let fieldX = sin(smoothY * 0.012 + frameCount * 0.045)
+    let fieldY = cos(smoothX * 0.012 - frameCount * 0.038)
+
+    let mixX = pullX * random(0.55, 0.90) + fieldX * random(0.10, 0.45)
+    let mixY = pullY * random(0.55, 0.90) + fieldY * random(0.10, 0.45)
+
+    let len = sqrt(mixX * mixX + mixY * mixY)
+
+    if (len > 0) {
+        mixX /= len
+        mixY /= len
+    }
+
+    let step = d * random(0.08, 0.25)
+
+    smoothX += mixX * step
+    smoothY += mixY * step
+
+    drawBrushSegment(oldX, oldY, smoothX, smoothY, speed)
+}
+
+
+// =====================================================
+// 运动轨迹 7：bezier 运动轨道
+// =====================================================
+function moveBezierPath(speed) {
+    let oldX = smoothX
+    let oldY = smoothY
+
+    let dx = mouseX - smoothX
+    let dy = mouseY - smoothY
+    let d = sqrt(dx * dx + dy * dy)
+
+    if (d < 0.6) return
+
+    let nx = dx / d
+    let ny = dy / d
+
+    let px = -ny
+    let py = nx
+
+    let bend = d * random(-0.65, 0.65)
+
+    let cx = (smoothX + mouseX) / 2 + px * bend
+    let cy = (smoothY + mouseY) / 2 + py * bend
+
+    let t = random(0.08, 0.63)
+
+    let newX =
+        pow(1 - t, 2) * smoothX +
+        2 * (1 - t) * t * cx +
+        pow(t, 2) * mouseX
+
+    let newY =
+        pow(1 - t, 2) * smoothY +
+        2 * (1 - t) * t * cy +
+        pow(t, 2) * mouseY
+
+    smoothX = newX
+    smoothY = newY
+
+    drawBrushSegment(oldX, oldY, smoothX, smoothY, speed)
+}
+
+
+// =====================================================
+// 运动轨迹 8：avoidance 回避折返轨迹
+// =====================================================
+function moveAvoidance(speed) {
+    let oldX = smoothX
+    let oldY = smoothY
+
+    let dx = mouseX - smoothX
+    let dy = mouseY - smoothY
+    let d = sqrt(dx * dx + dy * dy)
+
+    if (d < 0.6) return
+
+    let nx = dx / d
+    let ny = dy / d
+
+    let px = -ny
+    let py = nx
+
+    let chaos = map(constrain(speed, 0, 90), 0, 90, 0.15, 1.4)
+    let avoidStrength = map(constrain(d, 0, 260), 0, 260, 1.8, 0.1)
+
+    let chase = random(0.25, 0.85)
+    let avoid = random(-1.0, 1.0) * avoidStrength * chaos
+
+    let reverseChance = map(constrain(d, 0, 180), 0, 180, 0.26, 0.03)
+
+    if (random() < reverseChance) {
+        chase *= -random(0.4, 1.2)
+    }
+
+    if (random() < 0.12) {
+        avoid *= random(2.0, 4.5)
+    }
+
+    let moveX = nx * chase + px * avoid
+    let moveY = ny * chase + py * avoid
+
+    let len = sqrt(moveX * moveX + moveY * moveY)
+
+    if (len > 0) {
+        moveX /= len
+        moveY /= len
+    }
+
+    let step = d * random(0.05, 0.28)
+
+    if (random() < 0.08) {
+        step *= random(1.8, 3.8)
+    }
+
+    let targetX = smoothX + moveX * step
+    let targetY = smoothY + moveY * step
+
+    vx = lerp(vx, targetX - oldX, random(0.12, 0.35))
+    vy = lerp(vy, targetY - oldY, random(0.12, 0.35))
+
+    smoothX = oldX + vx
+    smoothY = oldY + vy
+
+    drawBrushSegment(oldX, oldY, smoothX, smoothY, speed)
+}
+
+
+// =====================================================
+// 笔刷分发器
+// =====================================================
+function drawBrushSegment(x1, y1, x2, y2, speed) {
+    if (brushType === 1) {
+        drawRoundBrush(x1, y1, x2, y2)
+    }
+
+    if (brushType === 2) {
+        drawSoftBezierBrush(x1, y1, x2, y2)
+    }
+
+    if (brushType === 3) {
+        drawChineseInkBrush(x1, y1, x2, y2, speed)
+    }
+
+    if (brushType === 4) {
+        drawDryBrush(x1, y1, x2, y2, speed)
+    }
+}
+
+
+// =====================================================
+// 笔刷 1：基础圆头笔刷
+// =====================================================
+function drawRoundBrush(x1, y1, x2, y2) {
+    stroke(0, 235)
+    strokeWeight(smoothSize)
+    strokeCap(ROUND)
+    strokeJoin(ROUND)
+    line(x1, y1, x2, y2)
+}
+
+
+// =====================================================
+// 笔刷 2：柔软 Bezier 笔刷
+// =====================================================
+function drawSoftBezierBrush(x1, y1, x2, y2) {
+    let angle = atan2(y2 - y1, x2 - x1)
+    let d = dist(x1, y1, x2, y2)
+
+    if (d < 0.5) return
+
+    let bend = min(d * 0.55, smoothSize * 1.8)
+    let sideAngle = angle + HALF_PI
+
+    let c1x =
+        x1 +
+        cos(angle) * bend +
+        cos(sideAngle) * random(-bend * 0.55, bend * 0.55)
+
+    let c1y =
+        y1 +
+        sin(angle) * bend +
+        sin(sideAngle) * random(-bend * 0.55, bend * 0.55)
+
+    let c2x =
+        x2 -
+        cos(angle) * bend +
+        cos(sideAngle) * random(-bend * 0.55, bend * 0.55)
+
+    let c2y =
+        y2 -
+        sin(angle) * bend +
+        sin(sideAngle) * random(-bend * 0.55, bend * 0.55)
+
+    noFill()
+    stroke(0, 220)
+    strokeWeight(smoothSize * random(0.55, 0.95))
+    strokeCap(ROUND)
+    strokeJoin(ROUND)
+    bezier(x1, y1, c1x, c1y, c2x, c2y, x2, y2)
+}
+
+
+// =====================================================
+// 笔刷 3：中国书法水墨毛笔
+// 模拟：湿墨、水晕、分丝、毛边、浓淡变化、飞白
+// =====================================================
+function drawChineseInkBrush(x1, y1, x2, y2, speed) {
+    let d = dist(x1, y1, x2, y2)
+
+    if (d < 0.2) return
+
+    let angle = atan2(y2 - y1, x2 - x1)
+
+    let nx = cos(angle + HALF_PI)
+    let ny = sin(angle + HALF_PI)
+
+    let speedNorm = constrain(speed, 0, 80)
+
+    let wetness = map(speedNorm, 0, 80, 1.25, 0.55)
+    let dryness = map(speedNorm, 0, 80, 0.15, 0.85)
+
+    let baseW = smoothSize * map(speedNorm, 0, 80, 1.42, 0.68)
+
+    inkLoad = constrain(
+        inkLoad - d * 0.0025 + random(-0.008, 0.018),
+        0.25,
+        1.15
+    )
+
+    let stamps = max(2, int(d / 1.25))
+
+    for (let i = 0; i <= stamps; i++) {
+        let t = i / stamps
+
+        let x = lerp(x1, x2, t)
+        let y = lerp(y1, y2, t)
+
+        let localW = baseW * random(0.86, 1.15)
+
+        x += random(-localW * 0.035, localW * 0.035)
+        y += random(-localW * 0.035, localW * 0.035)
+
+        // 1. 外层淡淡水晕
+        noStroke()
+        fill(0, random(4, 13) * wetness)
+
+        ellipse(
+            x + random(-localW * 0.18, localW * 0.18),
+            y + random(-localW * 0.18, localW * 0.18),
+            localW * random(1.35, 2.35),
+            localW * random(0.95, 1.85)
+        )
+
+        // 2. 次层灰墨扩散
+        fill(0, random(12, 32) * wetness * inkLoad)
+
+        ellipse(
+            x + random(-localW * 0.10, localW * 0.10),
+            y + random(-localW * 0.10, localW * 0.10),
+            localW * random(0.92, 1.45),
+            localW * random(0.72, 1.28)
+        )
+
+        // 3. 中心浓墨骨架
+        stroke(0, random(65, 145) * inkLoad)
+        strokeWeight(localW * random(0.20, 0.40))
+        strokeCap(ROUND)
+        strokeJoin(ROUND)
+
+        line(
+            x - cos(angle) * localW * 0.18,
+            y - sin(angle) * localW * 0.18,
+            x + cos(angle) * localW * 0.18,
+            y + sin(angle) * localW * 0.18
+        )
+
+        // 4. 毛笔分丝
+        let bristles = int(constrain(localW * 1.65, 10, 46))
+
+        for (let b = 0; b < bristles; b++) {
+            let off = map(
+                b,
+                0,
+                bristles - 1,
+                -localW * 0.58,
+                localW * 0.58
+            )
+
+            off += random(-1.2, 1.2)
+
+            let edgeFade = 1 - abs(off) / (localW * 0.62)
+
+            if (edgeFade <= 0) continue
+
+            let edgeAmount = abs(off) / (localW * 0.58)
+
+            let drawChance = map(edgeAmount, 0, 1, 0.96, 0.42)
+            drawChance -= dryness * random(0.05, 0.28)
+
+            if (random() > drawChance) continue
+
+            let px = x + nx * off + random(-0.65, 0.65)
+            let py = y + ny * off + random(-0.65, 0.65)
+
+            let featherLen = localW * random(0.12, 0.52)
+
+            let alpha = random(26, 105) * edgeFade * inkLoad
+
+            stroke(0, alpha)
+            strokeWeight(random(0.28, 1.35))
+
+            line(
+                px,
+                py,
+                px + cos(angle) * featherLen + random(-0.55, 0.55),
+                py + sin(angle) * featherLen + random(-0.55, 0.55)
+            )
+        }
+
+        // 5. 飞白 / 枯笔
+        if (random() < dryness * 0.12) {
+            stroke(255, random(20, 58))
+            strokeWeight(localW * random(0.035, 0.11))
+            strokeCap(ROUND)
+
+            let off = random(-localW * 0.22, localW * 0.22)
+
+            line(
+                x + nx * off - cos(angle) * localW * random(0.12, 0.28),
+                y + ny * off - sin(angle) * localW * random(0.12, 0.28),
+                x + nx * off + cos(angle) * localW * random(0.12, 0.38),
+                y + ny * off + sin(angle) * localW * random(0.12, 0.38)
+            )
+        }
+
+        // 6. 偶尔出现水墨团
+        if (random() < 0.045 * wetness) {
+            noStroke()
+            fill(0, random(5, 16))
+
+            ellipse(
+                x + random(-localW * 0.28, localW * 0.28),
+                y + random(-localW * 0.28, localW * 0.28),
+                localW * random(1.4, 2.8),
+                localW * random(1.1, 2.4)
+            )
+        }
+
+        // 7. 边缘渗开的小墨刺
+        if (random() < 0.16) {
+            let side = random() < 0.5 ? -1 : 1
+            let off = side * localW * random(0.42, 0.72)
+
+            let sx = x + nx * off
+            let sy = y + ny * off
+
+            stroke(0, random(12, 45) * inkLoad)
+            strokeWeight(random(0.25, 0.85))
+
+            line(
+                sx,
+                sy,
+                sx + nx * side * random(1.5, localW * 0.35),
+                sy + ny * side * random(1.5, localW * 0.35)
+            )
+        }
+    }
+}
+
+
+// =====================================================
+// 笔刷 4：干枯飞白毛笔
+// 特点：边缘粗糙、内部留白、断墨感强、像干笔拖纸
+// =====================================================
+function drawDryBrush(x1, y1, x2, y2, speed) {
+    let d = dist(x1, y1, x2, y2)
+
+    if (d < 0.2) return
+
+    let angle = atan2(y2 - y1, x2 - x1)
+
+    let nx = cos(angle + HALF_PI)
+    let ny = sin(angle + HALF_PI)
+
+    let speedNorm = constrain(speed, 0, 80)
+
+    // 速度越快越干，越容易断墨和飞白
+    let dryness = map(speedNorm, 0, 80, 0.35, 1.05)
+
+    // 干枯笔刷不要太湿，但要有宽度
+    let baseW = smoothSize * map(speedNorm, 0, 80, 1.28, 0.68)
+
+    // 墨量整体比水墨笔刷更低
+    inkLoad = constrain(
+        inkLoad - d * 0.004 + random(-0.012, 0.012),
+        0.16,
+        0.92
+    )
+
+    let stamps = max(2, int(d / 0.85))
+
+    for (let i = 0; i <= stamps; i++) {
+        let t = i / stamps
+
+        let x = lerp(x1, x2, t)
+        let y = lerp(y1, y2, t)
+
+        let localW = baseW * random(0.76, 1.25)
+
+        x += random(-localW * 0.05, localW * 0.05)
+        y += random(-localW * 0.05, localW * 0.05)
+
+        // =================================================
+        // 1. 破碎的主体黑墨块
+        // 不是完整实心，而是由断裂的短线和块面组成
+        // =================================================
+        let corePieces = int(random(3, 8))
+
+        for (let c = 0; c < corePieces; c++) {
+            let off = random(-localW * 0.30, localW * 0.30)
+
+            // 内部留白：中间故意大量跳过
+            let centerRatio = 1 - abs(off) / (localW * 0.32)
+            let skipChance = 0.16 + dryness * 0.22
+
+            if (centerRatio > 0.25) {
+                skipChance += random(0.12, 0.32)
+            }
+
+            if (random() < skipChance) continue
+
+            let segLen = localW * random(0.18, 0.70)
+
+            stroke(0, random(75, 175) * inkLoad)
+            strokeWeight(localW * random(0.06, 0.18))
+            strokeCap(PROJECT)
+            strokeJoin(MITER)
+
+            line(
+                x + nx * off - cos(angle) * segLen * random(0.15, 0.38),
+                y + ny * off - sin(angle) * segLen * random(0.15, 0.38),
+                x + nx * off + cos(angle) * segLen * random(0.22, 0.68),
+                y + ny * off + sin(angle) * segLen * random(0.22, 0.68)
+            )
+        }
+
+        // =================================================
+        // 2. 两侧粗糙毛边
+        // 参考图里的边缘不是圆滑的，而是锯齿、毛刺、颗粒状
+        // =================================================
+        let edgeCount = int(constrain(localW * 3.0, 24, 86))
+
+        for (let e = 0; e < edgeCount; e++) {
+            let side = random() < 0.5 ? -1 : 1
+
+            let off = side * localW * random(0.36, 0.72)
+            off += random(-2.1, 2.1)
+
+            let px = x + nx * off + random(-1.2, 1.2)
+            let py = y + ny * off + random(-1.2, 1.2)
+
+            // 边缘更容易画，中心更容易空
+            if (random() < 0.08 + dryness * 0.10) continue
+
+            let strandLen = localW * random(0.08, 0.48)
+
+            stroke(0, random(35, 140) * inkLoad)
+            strokeWeight(random(0.25, 1.45))
+            strokeCap(SQUARE)
+
+            line(
+                px,
+                py,
+                px + cos(angle) * strandLen + nx * side * random(0.2, 2.4),
+                py + sin(angle) * strandLen + ny * side * random(0.2, 2.4)
+            )
+        }
+
+        // =================================================
+        // 3. 内部飞白：直接用白色裂缝切开黑墨
+        // 这一步会制造你图里那种黑笔画内部的白色空隙
+        // =================================================
+        let whiteCuts = int(random(1, 5))
+
+        for (let w = 0; w < whiteCuts; w++) {
+            if (random() < 0.35 - dryness * 0.08) continue
+
+            let off = random(-localW * 0.24, localW * 0.24)
+            let cutLen = localW * random(0.16, 0.62)
+
+            stroke(255, random(80, 180))
+            strokeWeight(localW * random(0.025, 0.095))
+            strokeCap(ROUND)
+
+            line(
+                x + nx * off - cos(angle) * cutLen * random(0.12, 0.35),
+                y + ny * off - sin(angle) * cutLen * random(0.12, 0.35),
+                x + nx * off + cos(angle) * cutLen * random(0.18, 0.70),
+                y + ny * off + sin(angle) * cutLen * random(0.18, 0.70)
+            )
+        }
+
+        // =================================================
+        // 4. 枯笔拖痕：细碎、断续、像笔毛刮过纸
+        // =================================================
+        let scratchCount = int(random(5, 16))
+
+        for (let s = 0; s < scratchCount; s++) {
+            let off = random(-localW * 0.55, localW * 0.55)
+
+            let centerGap = 1 - abs(off) / (localW * 0.55)
+
+            // 中心更容易空，边缘更容易有黑丝
+            if (random() < centerGap * random(0.20, 0.48)) continue
+
+            let sx = x + nx * off + random(-0.9, 0.9)
+            let sy = y + ny * off + random(-0.9, 0.9)
+
+            let scratchLen = localW * random(0.08, 0.72)
+
+            stroke(0, random(12, 72) * inkLoad)
+            strokeWeight(random(0.12, 0.75))
+            strokeCap(ROUND)
+
+            line(
+                sx,
+                sy,
+                sx + cos(angle) * scratchLen + random(-0.75, 0.75),
+                sy + sin(angle) * scratchLen + random(-0.75, 0.75)
+            )
+        }
+
+        // =================================================
+        // 5. 颗粒状断墨
+        // 让边缘和笔画末端更像扫描出来的粗糙毛笔
+        // =================================================
+        if (random() < 0.42) {
+            let dots = int(random(4, 14))
+
+            noStroke()
+
+            for (let p = 0; p < dots; p++) {
+                let sideBias = random() < 0.65 ? random([-1, 1]) : random(-1, 1)
+                let off = sideBias * localW * random(0.20, 0.75)
+
+                fill(0, random(40, 130) * inkLoad)
+
+                ellipse(
+                    x + nx * off + random(-2.2, 2.2),
+                    y + ny * off + random(-2.2, 2.2),
+                    random(0.8, localW * 0.10),
+                    random(0.8, localW * 0.12)
+                )
+            }
+        }
+
+        // =================================================
+        // 6. 偶尔形成比较黑的块面，防止整体太散
+        // =================================================
+        if (random() < 0.18) {
+            stroke(0, random(80, 180) * inkLoad)
+            strokeWeight(localW * random(0.13, 0.27))
+            strokeCap(PROJECT)
+
+            let off = random(-localW * 0.18, localW * 0.18)
+
+            line(
+                x + nx * off - cos(angle) * localW * random(0.06, 0.18),
+                y + ny * off - sin(angle) * localW * random(0.06, 0.18),
+                x + nx * off + cos(angle) * localW * random(0.10, 0.32),
+                y + ny * off + sin(angle) * localW * random(0.10, 0.32)
+            )
+        }
+
+        // =================================================
+        // 7. 末端撕裂感
+        // =================================================
+        if (random() < 0.10 + dryness * 0.10) {
+            let side = random() < 0.5 ? -1 : 1
+            let off = side * localW * random(0.45, 0.86)
+
+            let tx = x + nx * off
+            let ty = y + ny * off
+
+            stroke(0, random(25, 100) * inkLoad)
+            strokeWeight(random(0.18, 1.0))
+            strokeCap(SQUARE)
+
+            line(
+                tx,
+                ty,
+                tx + nx * side * random(1.2, localW * 0.45) + cos(angle) * random(-localW * 0.05, localW * 0.22),
+                ty + ny * side * random(1.2, localW * 0.45) + sin(angle) * random(-localW * 0.05, localW * 0.22)
+            )
+        }
+    }
+}
+
+
+// =====================================================
+// 角度平滑
+// atan2 轨迹必须保留这个，否则角度跨 PI/-PI 会抽动
+// =====================================================
+function smoothAngleLerp(currentAngle, targetAngle, amount) {
+    let diff = atan2(
+        sin(targetAngle - currentAngle),
+        cos(targetAngle - currentAngle)
+    )
+
+    return currentAngle + diff * amount
+}
+
+
+// =====================================================
+// 状态重置
+// =====================================================
+function resetBrush() {
+    smoothX = mouseX
+    smoothY = mouseY
+
+    smoothSize = 1
+
+    smoothAngle = 0
+    hasLastAngle = false
+
+    vx = 0
+    vy = 0
+
+    dirX = 1
+    dirY = 0
+
+    inkLoad = random(0.85, 1.12)
+
+    cliffX = random(-0.4, 0.4)
+    cliffY = random(-0.4, 0.4)
+}
+
+
+// =====================================================
+// 鼠标按下：保存历史，用于撤回
+// =====================================================
+function mousePressed() {
+    history.push(get())
+
+    if (history.length > 20) {
+        history.shift()
+    }
+}
+
+
+// =====================================================
+// 键盘操作
+// =====================================================
+function keyPressed() {
+    if (key === 'd' || key === 'D') {
+        background(255)
+    }
+
+    if (key === 'e' || key === 'E') {
+        isErasing = !isErasing
+
+        if (isErasing) {
+            eraserEl.style('display', 'block')
+            noCursor()
+        } else {
+            eraserEl.style('display', 'none')
+            cursor(ARROW)
+        }
+    }
+
+    if (key === 'b' || key === 'B') {
+        if (history.length > 0) {
+            image(history.pop(), 0, 0)
+        }
+    }
+
+    // 选择笔刷
+    if (key === 'q' || key === 'Q') {
+        brushType = 1
+        resetBrush()
+        updateModeText()
+    }
+
+    if (key === 'w' || key === 'W') {
+        brushType = 2
+        resetBrush()
+        updateModeText()
+    }
+
+    if (key === 'r' || key === 'R') {
+        brushType = 3
+        resetBrush()
+        updateModeText()
+    }
+
+    if (key === 't' || key === 'T') {
+        brushType = 4
+        resetBrush()
+        updateModeText()
+    }
+
+    // 选择运动轨迹
+    if (key >= '1' && key <= '8') {
+        motionType = int(key)
+        resetBrush()
+        updateModeText()
+    }
+}
+
+
+// =====================================================
+// 左上角提示文字
+// =====================================================
+function updateModeText() {
+    modeEl.html(
+        'Brush：' + brushNames[brushType] +
+        '<br>Trajectory：' + motionNames[motionType] +
+        '<br>Q/W/R/T Choose Brush' +
+        '<br>1-8 Choose Trajectory' +
+        '<br>E Eraser / B Recall / D Clear'
+    )
+}
+
+
+// =====================================================
+// 窗口尺寸变化
+// =====================================================
+function windowResized() {
+    resizeCanvas(windowWidth, windowHeight)
+    background(255)
+}
+
+// =====================================================
+// 颜色控制功能
+// 直接粘贴到完整代码的最末尾
+// =====================================================
+
+let __brushColorHex = '#000000'
+let __backgroundColorHex = '#ffffff'
+
+let __brushRGB = {
+    r: 0,
+    g: 0,
+    b: 0
+}
+
+let __backgroundRGB = {
+    r: 255,
+    g: 255,
+    b: 255
+}
+
+let __brushColorPicker
+let __backgroundColorPicker
+let __colorPanel
+
+let __colorHooksInstalled = false
+
+function __hexToRGB(hex) {
+    hex = hex.replace('#', '')
+
+    return {
+        r: parseInt(hex.substring(0, 2), 16),
+        g: parseInt(hex.substring(2, 4), 16),
+        b: parseInt(hex.substring(4, 6), 16)
+    }
+}
+
+function __installColorHooks() {
+    if (__colorHooksInstalled) return
+
+    __colorHooksInstalled = true
+
+    const originalStroke = window.stroke
+    const originalFill = window.fill
+    const originalBackground = window.background
+
+
+    // -------------------------------
+    // 接管 stroke()
+    // -------------------------------
+    window.stroke = function (...args) {
+
+        if (
+            typeof args[0] === 'number' &&
+            args.length <= 2
+        ) {
+
+            // 原来的黑色 → 当前笔刷颜色
+            if (args[0] === 0) {
+
+                if (args.length === 2) {
+                    return originalStroke(
+                        __brushRGB.r,
+                        __brushRGB.g,
+                        __brushRGB.b,
+                        args[1]
+                    )
+                }
+
+                return originalStroke(
+                    __brushRGB.r,
+                    __brushRGB.g,
+                    __brushRGB.b
+                )
+            }
+
+
+            // 原来的白色 → 当前背景颜色
+            // 包括橡皮擦和飞白
+            if (args[0] === 255) {
+
+                if (args.length === 2) {
+                    return originalStroke(
+                        __backgroundRGB.r,
+                        __backgroundRGB.g,
+                        __backgroundRGB.b,
+                        args[1]
+                    )
+                }
+
+                return originalStroke(
+                    __backgroundRGB.r,
+                    __backgroundRGB.g,
+                    __backgroundRGB.b
+                )
+            }
+        }
+
+        return originalStroke(...args)
+    }
+
+
+    // -------------------------------
+    // 接管 fill()
+    // -------------------------------
+    window.fill = function (...args) {
+
+        if (
+            typeof args[0] === 'number' &&
+            args.length <= 2
+        ) {
+
+          
+            if (args[0] === 0) {
+
+                if (args.length === 2) {
+                    return originalFill(
+                        __brushRGB.r,
+                        __brushRGB.g,
+                        __brushRGB.b,
+                        args[1]
+                    )
+                }
+
+                return originalFill(
+                    __brushRGB.r,
+                    __brushRGB.g,
+                    __brushRGB.b
+                )
+            }
+
+
+            // 白色 → 当前背景颜色
+            if (args[0] === 255) {
+
+                if (args.length === 2) {
+                    return originalFill(
+                        __backgroundRGB.r,
+                        __backgroundRGB.g,
+                        __backgroundRGB.b,
+                        args[1]
+                    )
+                }
+
+                return originalFill(
+                    __backgroundRGB.r,
+                    __backgroundRGB.g,
+                    __backgroundRGB.b
+                )
+            }
+        }
+
+        return originalFill(...args)
+    }
+
+
+    // -------------------------------
+    // 接管 background()
+    // 原代码所有 background(255)
+    // 自动变成当前背景颜色
+    // -------------------------------
+    window.background = function (...args) {
+
+        if (
+            args.length === 1 &&
+            typeof args[0] === 'number' &&
+            args[0] === 255
+        ) {
+
+            return originalBackground(
+                __backgroundRGB.r,
+                __backgroundRGB.g,
+                __backgroundRGB.b
+            )
+        }
+
+        return originalBackground(...args)
+    }
+}
+
+
+// =====================================================
+// 创建颜色选择面板
+// =====================================================
+function __createColorPanel() {
+
+    __colorPanel = createDiv('')
+
+    __colorPanel.style('position', 'fixed')
+    __colorPanel.style('right', '16px')
+    __colorPanel.style('top', '16px')
+
+    __colorPanel.style('padding', '10px 12px')
+    __colorPanel.style(
+        'background',
+        'rgba(255,255,255,0.88)'
+    )
+
+    __colorPanel.style(
+        'border',
+        '1px solid rgba(0,0,0,0.15)'
+    )
+
+    __colorPanel.style('border-radius', '8px')
+    __colorPanel.style('font-family', 'monospace')
+    __colorPanel.style('font-size', '13px')
+    __colorPanel.style('line-height', '2')
+    __colorPanel.style('z-index', '1000')
+
+
+    // =================================================
+    // 笔刷颜色
+    // =================================================
+    let brushLabel = createSpan('Brush Color　')
+    brushLabel.parent(__colorPanel)
+
+    __brushColorPicker =
+        createColorPicker(__brushColorHex)
+
+    __brushColorPicker.parent(__colorPanel)
+
+
+    let lineBreak1 = createElement('br')
+    lineBreak1.parent(__colorPanel)
+
+    let backgroundLabel =
+        createSpan('Background　　')
+
+    backgroundLabel.parent(__colorPanel)
+
+
+    __backgroundColorPicker =
+        createColorPicker(__backgroundColorHex)
+
+    __backgroundColorPicker.parent(__colorPanel)
+
+
+    // =================================================
+    // 修改笔刷颜色
+    // 不清空画布
+    // =================================================
+    __brushColorPicker.input(function () {
+
+        __brushColorHex =
+            __brushColorPicker.value()
+
+        __brushRGB =
+            __hexToRGB(__brushColorHex)
+    })
+
+    __backgroundColorPicker.input(function () {
+
+        __backgroundColorHex =
+            __backgroundColorPicker.value()
+
+        __backgroundRGB =
+            __hexToRGB(__backgroundColorHex)
+
+        background(255)
+
+        // 防止撤回时恢复旧背景
+        history = []
+
+        resetBrush()
+    })
+}
+
+const __setupBeforeColorFeature = setup
+
+setup = function () {
+
+    // setup 执行时 p5.js 已准备完成
+    // 先安装颜色接管
+    __installColorHooks()
+
+    // 执行你原来的 setup
+    __setupBeforeColorFeature()
+
+    // 创建颜色选择面板
+    __createColorPanel()
+}
+
+// =====================================================
+// 当前画布导出为 SVG
+// 按 S 键或点击“Export SVG”按钮
+//
+// 说明：当前 p5.js 画布是位图画布，
+// 导出的 SVG 会嵌入当前画布的 PNG 图像，
+// 可以保持水墨、透明度和随机纹理的完整效果。
+// =====================================================
+
+let __svgExportButton
+
+
+// =====================================================
+// 生成并下载当前画布的 SVG 文件
+// =====================================================
+function __exportCurrentCanvasAsSVG() {
+    const canvas =
+        document.querySelector('canvas')
+
+    if (!canvas) {
+        console.error('没有找到可导出的画布')
+        return
+    }
+
+    // p5.js 逻辑画布尺寸
+    const svgWidth =
+        typeof width === 'number'
+            ? width
+            : canvas.clientWidth
+
+    const svgHeight =
+        typeof height === 'number'
+            ? height
+            : canvas.clientHeight
+
+    // 获取当前画布完整图像
+    const imageData =
+        canvas.toDataURL('image/png')
+
+    const svgContent =
+`<?xml version="1.0" encoding="UTF-8"?>
+<svg
+    xmlns="http://www.w3.org/2000/svg"
+    xmlns:xlink="http://www.w3.org/1999/xlink"
+    width="${svgWidth}"
+    height="${svgHeight}"
+    viewBox="0 0 ${svgWidth} ${svgHeight}"
+    preserveAspectRatio="xMidYMid meet"
+>
+    <image
+        x="0"
+        y="0"
+        width="${svgWidth}"
+        height="${svgHeight}"
+        href="${imageData}"
+        xlink:href="${imageData}"
+        preserveAspectRatio="none"
+    />
+</svg>`
+
+    const svgBlob = new Blob(
+        [svgContent],
+        {
+            type: 'image/svg+xml;charset=utf-8'
+        }
+    )
+
+    const downloadURL =
+        URL.createObjectURL(svgBlob)
+
+    const downloadLink =
+        document.createElement('a')
+
+    const now = new Date()
+
+    const timeString = [
+        now.getFullYear(),
+        String(now.getMonth() + 1).padStart(2, '0'),
+        String(now.getDate()).padStart(2, '0'),
+        '-',
+        String(now.getHours()).padStart(2, '0'),
+        String(now.getMinutes()).padStart(2, '0'),
+        String(now.getSeconds()).padStart(2, '0')
+    ].join('')
+
+    downloadLink.href = downloadURL
+    downloadLink.download =
+        'canvas-' + timeString + '.svg'
+
+    document.body.appendChild(downloadLink)
+    downloadLink.click()
+    downloadLink.remove()
+
+    setTimeout(function () {
+        URL.revokeObjectURL(downloadURL)
+    }, 1000)
+}
+
+
+// =====================================================
+// 分层矢量 SVG 导出功能
+//
+// Background：独立背景图层
+// Brush Strokes：独立矢量笔画图层
+// Brush Mask：记录橡皮擦和飞白
+//
+// 支持当前代码使用的：
+// line()
+// bezier()
+// ellipse()
+//
+// 按 S 或点击按钮导出
+// =====================================================
+
+let __vectorSVGOperations = []
+let __vectorSVGHistory = []
+
+let __vectorSVGInstalled = false
+let __vectorSVGExportButton
+
+let __vectorSVGBackground = {
+    r: 255,
+    g: 255,
+    b: 255
+}
+
+let __vectorSVGState = {
+    strokeEnabled: true,
+    fillEnabled: true,
+
+    strokeColor: {
+        r: 0,
+        g: 0,
+        b: 0,
+        a: 255,
+        erase: false
+    },
+
+    fillColor: {
+        r: 255,
+        g: 255,
+        b: 255,
+        a: 255,
+        erase: false
+    },
+
+    strokeWidth: 1,
+    lineCap: 'round',
+    lineJoin: 'miter'
+}
+
+
+// =====================================================
+// 数值处理
+// =====================================================
+function __vectorSVGClamp(value, minValue, maxValue) {
+    return Math.max(
+        minValue,
+        Math.min(maxValue, Number(value))
+    )
+}
+
+
+function __vectorSVGNumber(value) {
+    let numberValue = Number(value)
+
+    if (!Number.isFinite(numberValue)) {
+        numberValue = 0
+    }
+
+    return numberValue
+        .toFixed(3)
+        .replace(/\.?0+$/, '')
+}
+
+
+function __vectorSVGOpacity(alpha) {
+    return __vectorSVGNumber(
+        __vectorSVGClamp(alpha, 0, 255) / 255
+    )
+}
+
+
+function __vectorSVGRGB(colorValue) {
+    return (
+        'rgb(' +
+        Math.round(colorValue.r) + ',' +
+        Math.round(colorValue.g) + ',' +
+        Math.round(colorValue.b) +
+        ')'
+    )
+}
+
+
+function __vectorSVGCopyColor(colorValue) {
+    return {
+        r: colorValue.r,
+        g: colorValue.g,
+        b: colorValue.b,
+        a: colorValue.a,
+        erase: colorValue.erase
+    }
+}
+
+
+// =====================================================
+// 解析 stroke() / fill() 的颜色参数
+//
+// stroke(0, alpha)
+// fill(0, alpha)
+// 自动读取当前笔刷颜色
+//
+// stroke(255, alpha)
+// fill(255, alpha)
+// 被识别为橡皮擦或飞白
+// =====================================================
+function __vectorSVGReadColor(args) {
+    let result = {
+        r: 0,
+        g: 0,
+        b: 0,
+        a: 255,
+        erase: false
+    }
+
+    if (!args || args.length === 0) {
+        return null
+    }
+
+    // -------------------------------
+    // 灰度或灰度 + alpha
+    // -------------------------------
+    if (
+        typeof args[0] === 'number' &&
+        args.length <= 2
+    ) {
+        let gray = Number(args[0])
+        let alpha =
+            args.length === 2
+                ? Number(args[1])
+                : 255
+
+        // 原代码中的黑色代表笔刷颜色
+        if (
+            gray === 0 &&
+            typeof __brushRGB !== 'undefined'
+        ) {
+            result.r = __brushRGB.r
+            result.g = __brushRGB.g
+            result.b = __brushRGB.b
+            result.a = alpha
+            result.erase = false
+
+            return result
+        }
+
+        // 原代码中的白色代表背景、橡皮擦或飞白
+        if (
+            gray === 255 &&
+            typeof __backgroundRGB !== 'undefined'
+        ) {
+            result.r = __backgroundRGB.r
+            result.g = __backgroundRGB.g
+            result.b = __backgroundRGB.b
+            result.a = alpha
+            result.erase = true
+
+            return result
+        }
+
+        result.r = gray
+        result.g = gray
+        result.b = gray
+        result.a = alpha
+
+        return result
+    }
+
+    // -------------------------------
+    // RGB 或 RGBA
+    // -------------------------------
+    if (
+        typeof args[0] === 'number' &&
+        typeof args[1] === 'number' &&
+        typeof args[2] === 'number'
+    ) {
+        result.r = Number(args[0])
+        result.g = Number(args[1])
+        result.b = Number(args[2])
+
+        result.a =
+            typeof args[3] === 'number'
+                ? Number(args[3])
+                : 255
+
+        return result
+    }
+
+    // -------------------------------
+    // HEX 颜色
+    // -------------------------------
+    if (
+        typeof args[0] === 'string' &&
+        /^#[0-9a-fA-F]{6}$/.test(args[0])
+    ) {
+        let rgb =
+            __hexToRGB(args[0])
+
+        result.r = rgb.r
+        result.g = rgb.g
+        result.b = rgb.b
+        result.a = 255
+
+        return result
+    }
+
+    return null
+}
+
+
+// =====================================================
+// 读取 background() 颜色
+// =====================================================
+function __vectorSVGReadBackground(args) {
+    if (!args || args.length === 0) {
+        return null
+    }
+
+    if (
+        args.length === 1 &&
+        typeof args[0] === 'number' &&
+        args[0] === 255 &&
+        typeof __backgroundRGB !== 'undefined'
+    ) {
+        return {
+            r: __backgroundRGB.r,
+            g: __backgroundRGB.g,
+            b: __backgroundRGB.b
+        }
+    }
+
+    if (
+        args.length === 1 &&
+        typeof args[0] === 'number'
+    ) {
+        return {
+            r: args[0],
+            g: args[0],
+            b: args[0]
+        }
+    }
+
+    if (
+        typeof args[0] === 'number' &&
+        typeof args[1] === 'number' &&
+        typeof args[2] === 'number'
+    ) {
+        return {
+            r: args[0],
+            g: args[1],
+            b: args[2]
+        }
+    }
+
+    if (
+        typeof args[0] === 'string' &&
+        /^#[0-9a-fA-F]{6}$/.test(args[0])
+    ) {
+        return __hexToRGB(args[0])
+    }
+
+    return null
+}
+
+
+// =====================================================
+// 保存一个矢量操作
+// =====================================================
+function __vectorSVGPushOperation(
+    geometry,
+    paintType,
+    paintColor
+) {
+    if (!paintColor) return
+
+    if (paintColor.a <= 0) return
+
+    let eraseOperation =
+        paintColor.erase ||
+        (
+            typeof isErasing !== 'undefined' &&
+            isErasing
+        )
+
+    __vectorSVGOperations.push({
+        geometry: geometry,
+        paintType: paintType,
+
+        color:
+            __vectorSVGCopyColor(paintColor),
+
+        kind:
+            eraseOperation
+                ? 'erase'
+                : 'paint',
+
+        strokeWidth:
+            __vectorSVGState.strokeWidth,
+
+        lineCap:
+            __vectorSVGState.lineCap,
+
+        lineJoin:
+            __vectorSVGState.lineJoin
+    })
+}
+
+
+// =====================================================
+// 记录 line()
+// =====================================================
+function __vectorSVGRecordLine(
+    x1,
+    y1,
+    x2,
+    y2
+) {
+    if (!__vectorSVGState.strokeEnabled) return
+
+    __vectorSVGPushOperation(
+        {
+            type: 'line',
+            x1: Number(x1),
+            y1: Number(y1),
+            x2: Number(x2),
+            y2: Number(y2)
+        },
+        'stroke',
+        __vectorSVGState.strokeColor
+    )
+}
+
+
+// =====================================================
+// 记录 bezier()
+// =====================================================
+function __vectorSVGRecordBezier(
+    x1,
+    y1,
+    c1x,
+    c1y,
+    c2x,
+    c2y,
+    x2,
+    y2
+) {
+    if (!__vectorSVGState.strokeEnabled) return
+
+    __vectorSVGPushOperation(
+        {
+            type: 'bezier',
+
+            x1: Number(x1),
+            y1: Number(y1),
+
+            c1x: Number(c1x),
+            c1y: Number(c1y),
+
+            c2x: Number(c2x),
+            c2y: Number(c2y),
+
+            x2: Number(x2),
+            y2: Number(y2)
+        },
+        'stroke',
+        __vectorSVGState.strokeColor
+    )
+}
+
+
+// =====================================================
+// 记录 ellipse()
+//
+// 当前代码使用 p5.js 默认的 CENTER 模式
+// =====================================================
+function __vectorSVGRecordEllipse(
+    x,
+    y,
+    ellipseWidth,
+    ellipseHeight
+) {
+    let geometry = {
+        type: 'ellipse',
+        cx: Number(x),
+        cy: Number(y),
+        rx: Math.abs(Number(ellipseWidth)) / 2,
+        ry: Math.abs(
+            typeof ellipseHeight === 'number'
+                ? Number(ellipseHeight)
+                : Number(ellipseWidth)
+        ) / 2
+    }
+
+    // SVG 中填充先绘制，描边后绘制
+    if (__vectorSVGState.fillEnabled) {
+        __vectorSVGPushOperation(
+            geometry,
+            'fill',
+            __vectorSVGState.fillColor
+        )
+    }
+
+    if (__vectorSVGState.strokeEnabled) {
+        __vectorSVGPushOperation(
+            geometry,
+            'stroke',
+            __vectorSVGState.strokeColor
+        )
+    }
+}
+
+
+// =====================================================
+// 安装 p5.js 矢量记录钩子
+// =====================================================
+function __installVectorSVGHooks() {
+    if (__vectorSVGInstalled) return
+
+    __vectorSVGInstalled = true
+
+    const originalStroke =
+        window.stroke
+
+    const originalFill =
+        window.fill
+
+    const originalNoStroke =
+        window.noStroke
+
+    const originalNoFill =
+        window.noFill
+
+    const originalStrokeWeight =
+        window.strokeWeight
+
+    const originalStrokeCap =
+        window.strokeCap
+
+    const originalStrokeJoin =
+        window.strokeJoin
+
+    const originalLine =
+        window.line
+
+    const originalBezier =
+        window.bezier
+
+    const originalEllipse =
+        window.ellipse
+
+    const originalBackground =
+        window.background
+
+
+    // -------------------------------
+    // stroke()
+    // -------------------------------
+    window.stroke = function (...args) {
+        let parsedColor =
+            __vectorSVGReadColor(args)
+
+        if (parsedColor) {
+            __vectorSVGState.strokeColor =
+                parsedColor
+
+            __vectorSVGState.strokeEnabled =
+                true
+        }
+
+        return originalStroke(...args)
+    }
+
+
+    // -------------------------------
+    // fill()
+    // -------------------------------
+    window.fill = function (...args) {
+        let parsedColor =
+            __vectorSVGReadColor(args)
+
+        if (parsedColor) {
+            __vectorSVGState.fillColor =
+                parsedColor
+
+            __vectorSVGState.fillEnabled =
+                true
+        }
+
+        return originalFill(...args)
+    }
+
+
+    // -------------------------------
+    // noStroke()
+    // -------------------------------
+    window.noStroke = function (...args) {
+        __vectorSVGState.strokeEnabled = false
+
+        return originalNoStroke(...args)
+    }
+
+
+    // -------------------------------
+    // noFill()
+    // -------------------------------
+    window.noFill = function (...args) {
+        __vectorSVGState.fillEnabled = false
+
+        return originalNoFill(...args)
+    }
+
+
+    // -------------------------------
+    // strokeWeight()
+    // -------------------------------
+    window.strokeWeight = function (...args) {
+        if (typeof args[0] === 'number') {
+            __vectorSVGState.strokeWidth =
+                Math.max(0, Number(args[0]))
+        }
+
+        return originalStrokeWeight(...args)
+    }
+
+
+    // -------------------------------
+    // strokeCap()
+    // -------------------------------
+    window.strokeCap = function (...args) {
+        let capValue =
+            String(args[0]).toLowerCase()
+
+        if (capValue === 'project') {
+            capValue = 'square'
+        }
+
+        if (
+            capValue !== 'round' &&
+            capValue !== 'square' &&
+            capValue !== 'butt'
+        ) {
+            capValue = 'round'
+        }
+
+        __vectorSVGState.lineCap =
+            capValue
+
+        return originalStrokeCap(...args)
+    }
+
+
+    // -------------------------------
+    // strokeJoin()
+    // -------------------------------
+    window.strokeJoin = function (...args) {
+        let joinValue =
+            String(args[0]).toLowerCase()
+
+        if (
+            joinValue !== 'round' &&
+            joinValue !== 'bevel' &&
+            joinValue !== 'miter'
+        ) {
+            joinValue = 'miter'
+        }
+
+        __vectorSVGState.lineJoin =
+            joinValue
+
+        return originalStrokeJoin(...args)
+    }
+
+
+    // -------------------------------
+    // line()
+    // -------------------------------
+    window.line = function (...args) {
+        __vectorSVGRecordLine(
+            args[0],
+            args[1],
+            args[2],
+            args[3]
+        )
+
+        return originalLine(...args)
+    }
+
+
+    // -------------------------------
+    // bezier()
+    // -------------------------------
+    window.bezier = function (...args) {
+        __vectorSVGRecordBezier(
+            args[0],
+            args[1],
+            args[2],
+            args[3],
+            args[4],
+            args[5],
+            args[6],
+            args[7]
+        )
+
+        return originalBezier(...args)
+    }
+
+
+    // -------------------------------
+    // ellipse()
+    // -------------------------------
+    window.ellipse = function (...args) {
+        __vectorSVGRecordEllipse(
+            args[0],
+            args[1],
+            args[2],
+            args[3]
+        )
+
+        return originalEllipse(...args)
+    }
+
+
+    // -------------------------------
+    // background()
+    //
+    // 清空位图画布时同步清空矢量笔画
+    // -------------------------------
+    window.background = function (...args) {
+        let newBackground =
+            __vectorSVGReadBackground(args)
+
+        if (newBackground) {
+            let colorChanged =
+                newBackground.r !==
+                    __vectorSVGBackground.r ||
+                newBackground.g !==
+                    __vectorSVGBackground.g ||
+                newBackground.b !==
+                    __vectorSVGBackground.b
+
+            __vectorSVGBackground = {
+                r: newBackground.r,
+                g: newBackground.g,
+                b: newBackground.b
+            }
+
+            __vectorSVGOperations = []
+
+            // 更换背景颜色时，与原代码保持一致，
+            // 同时清除矢量撤回记录
+            if (colorChanged) {
+                __vectorSVGHistory = []
+            }
+        }
+
+        return originalBackground(...args)
+    }
+}
+
+
+// =====================================================
+// 将几何数据转换为 SVG 属性
+// =====================================================
+function __vectorSVGGeometryAttributes(operation) {
+    let geometry =
+        operation.geometry
+
+    if (geometry.type === 'line') {
+        return (
+            'x1="' +
+            __vectorSVGNumber(geometry.x1) +
+            '" y1="' +
+            __vectorSVGNumber(geometry.y1) +
+            '" x2="' +
+            __vectorSVGNumber(geometry.x2) +
+            '" y2="' +
+            __vectorSVGNumber(geometry.y2) +
+            '"'
+        )
+    }
+
+    if (geometry.type === 'ellipse') {
+        return (
+            'cx="' +
+            __vectorSVGNumber(geometry.cx) +
+            '" cy="' +
+            __vectorSVGNumber(geometry.cy) +
+            '" rx="' +
+            __vectorSVGNumber(geometry.rx) +
+            '" ry="' +
+            __vectorSVGNumber(geometry.ry) +
+            '"'
+        )
+    }
+
+    return ''
+}
+
+
+// =====================================================
+// 可见笔画 SVG 元素
+// =====================================================
+function __vectorSVGVisibleElement(operation) {
+    if (operation.kind !== 'paint') {
+        return ''
+    }
+
+    let geometry =
+        operation.geometry
+
+    let colorValue =
+        __vectorSVGRGB(operation.color)
+
+    let opacityValue =
+        __vectorSVGOpacity(operation.color.a)
+
+    if (geometry.type === 'line') {
+        return (
+            '<line ' +
+            __vectorSVGGeometryAttributes(operation) +
+            ' fill="none"' +
+            ' stroke="' + colorValue + '"' +
+            ' stroke-opacity="' + opacityValue + '"' +
+            ' stroke-width="' +
+            __vectorSVGNumber(operation.strokeWidth) +
+            '"' +
+            ' stroke-linecap="' +
+            operation.lineCap +
+            '"' +
+            ' stroke-linejoin="' +
+            operation.lineJoin +
+            '" />'
+        )
+    }
+
+    if (geometry.type === 'bezier') {
+        let pathData =
+            'M ' +
+            __vectorSVGNumber(geometry.x1) +
+            ' ' +
+            __vectorSVGNumber(geometry.y1) +
+            ' C ' +
+            __vectorSVGNumber(geometry.c1x) +
+            ' ' +
+            __vectorSVGNumber(geometry.c1y) +
+            ', ' +
+            __vectorSVGNumber(geometry.c2x) +
+            ' ' +
+            __vectorSVGNumber(geometry.c2y) +
+            ', ' +
+            __vectorSVGNumber(geometry.x2) +
+            ' ' +
+            __vectorSVGNumber(geometry.y2)
+
+        return (
+            '<path d="' + pathData + '"' +
+            ' fill="none"' +
+            ' stroke="' + colorValue + '"' +
+            ' stroke-opacity="' + opacityValue + '"' +
+            ' stroke-width="' +
+            __vectorSVGNumber(operation.strokeWidth) +
+            '"' +
+            ' stroke-linecap="' +
+            operation.lineCap +
+            '"' +
+            ' stroke-linejoin="' +
+            operation.lineJoin +
+            '" />'
+        )
+    }
+
+    if (geometry.type === 'ellipse') {
+        if (operation.paintType === 'fill') {
+            return (
+                '<ellipse ' +
+                __vectorSVGGeometryAttributes(operation) +
+                ' fill="' + colorValue + '"' +
+                ' fill-opacity="' + opacityValue + '"' +
+                ' stroke="none" />'
+            )
+        }
+
+        return (
+            '<ellipse ' +
+            __vectorSVGGeometryAttributes(operation) +
+            ' fill="none"' +
+            ' stroke="' + colorValue + '"' +
+            ' stroke-opacity="' + opacityValue + '"' +
+            ' stroke-width="' +
+            __vectorSVGNumber(operation.strokeWidth) +
+            '"' +
+            ' stroke-linecap="' +
+            operation.lineCap +
+            '"' +
+            ' stroke-linejoin="' +
+            operation.lineJoin +
+            '" />'
+        )
+    }
+
+    return ''
+}
+
+
+// =====================================================
+// 生成遮罩元素
+//
+// 白色：显示或重新覆盖
+// 黑色：橡皮擦和飞白
+//
+// 按原始绘制顺序排列，因此擦除后仍可继续绘制
+// =====================================================
+function __vectorSVGMaskElement(operation) {
+    let geometry =
+        operation.geometry
+
+    let maskColor =
+        operation.kind === 'erase'
+            ? '#000000'
+            : '#ffffff'
+
+    let opacityValue =
+        __vectorSVGOpacity(operation.color.a)
+
+    if (geometry.type === 'line') {
+        return (
+            '<line ' +
+            __vectorSVGGeometryAttributes(operation) +
+            ' fill="none"' +
+            ' stroke="' + maskColor + '"' +
+            ' stroke-opacity="' + opacityValue + '"' +
+            ' stroke-width="' +
+            __vectorSVGNumber(operation.strokeWidth) +
+            '"' +
+            ' stroke-linecap="' +
+            operation.lineCap +
+            '"' +
+            ' stroke-linejoin="' +
+            operation.lineJoin +
+            '" />'
+        )
+    }
+
+    if (geometry.type === 'bezier') {
+        let pathData =
+            'M ' +
+            __vectorSVGNumber(geometry.x1) +
+            ' ' +
+            __vectorSVGNumber(geometry.y1) +
+            ' C ' +
+            __vectorSVGNumber(geometry.c1x) +
+            ' ' +
+            __vectorSVGNumber(geometry.c1y) +
+            ', ' +
+            __vectorSVGNumber(geometry.c2x) +
+            ' ' +
+            __vectorSVGNumber(geometry.c2y) +
+            ', ' +
+            __vectorSVGNumber(geometry.x2) +
+            ' ' +
+            __vectorSVGNumber(geometry.y2)
+
+        return (
+            '<path d="' + pathData + '"' +
+            ' fill="none"' +
+            ' stroke="' + maskColor + '"' +
+            ' stroke-opacity="' + opacityValue + '"' +
+            ' stroke-width="' +
+            __vectorSVGNumber(operation.strokeWidth) +
+            '"' +
+            ' stroke-linecap="' +
+            operation.lineCap +
+            '"' +
+            ' stroke-linejoin="' +
+            operation.lineJoin +
+            '" />'
+        )
+    }
+
+    if (geometry.type === 'ellipse') {
+        if (operation.paintType === 'fill') {
+            return (
+                '<ellipse ' +
+                __vectorSVGGeometryAttributes(operation) +
+                ' fill="' + maskColor + '"' +
+                ' fill-opacity="' + opacityValue + '"' +
+                ' stroke="none" />'
+            )
+        }
+
+        return (
+            '<ellipse ' +
+            __vectorSVGGeometryAttributes(operation) +
+            ' fill="none"' +
+            ' stroke="' + maskColor + '"' +
+            ' stroke-opacity="' + opacityValue + '"' +
+            ' stroke-width="' +
+            __vectorSVGNumber(operation.strokeWidth) +
+            '"' +
+            ' stroke-linecap="' +
+            operation.lineCap +
+            '"' +
+            ' stroke-linejoin="' +
+            operation.lineJoin +
+            '" />'
+        )
+    }
+
+    return ''
+}
+
+
+// =====================================================
+// 生成并下载分层矢量 SVG
+// =====================================================
+function __exportLayeredVectorSVG() {
+    let svgWidth =
+        typeof width === 'number'
+            ? width
+            : window.innerWidth
+
+    let svgHeight =
+        typeof height === 'number'
+            ? height
+            : window.innerHeight
+
+    let backgroundColor =
+        __vectorSVGRGB(
+            __vectorSVGBackground
+        )
+
+    let maskElements =
+        __vectorSVGOperations
+            .map(__vectorSVGMaskElement)
+            .join('\n')
+
+    let visibleElements =
+        __vectorSVGOperations
+            .map(__vectorSVGVisibleElement)
+            .filter(function (item) {
+                return item !== ''
+            })
+            .join('\n')
+
+    let svgContent =
+`<?xml version="1.0" encoding="UTF-8"?>
+<svg
+    xmlns="http://www.w3.org/2000/svg"
+    xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+    width="${svgWidth}"
+    height="${svgHeight}"
+    viewBox="0 0 ${svgWidth} ${svgHeight}"
+>
+    <defs>
+        <mask
+            id="brush-vector-mask"
+            x="0"
+            y="0"
+            width="${svgWidth}"
+            height="${svgHeight}"
+            maskUnits="userSpaceOnUse"
+            style="mask-type:luminance"
+        >
+            <rect
+                x="0"
+                y="0"
+                width="${svgWidth}"
+                height="${svgHeight}"
+                fill="#ffffff"
+            />
+
+${maskElements}
+        </mask>
+    </defs>
+
+    <g
+        id="background"
+        inkscape:groupmode="layer"
+        inkscape:label="Background"
+        data-layer="background"
+    >
+        <rect
+            x="0"
+            y="0"
+            width="${svgWidth}"
+            height="${svgHeight}"
+            fill="${backgroundColor}"
+        />
+    </g>
+
+    <g
+        id="brush-strokes"
+        inkscape:groupmode="layer"
+        inkscape:label="Brush Strokes"
+        data-layer="brush-strokes"
+        mask="url(#brush-vector-mask)"
+    >
+${visibleElements}
+    </g>
+</svg>`
+
+    let svgBlob =
+        new Blob(
+            [svgContent],
+            {
+                type:
+                    'image/svg+xml;charset=utf-8'
+            }
+        )
+
+    let objectURL =
+        URL.createObjectURL(svgBlob)
+
+    let downloadLink =
+        document.createElement('a')
+
+    let now =
+        new Date()
+
+    let timeText =
+        String(now.getFullYear()) +
+        String(now.getMonth() + 1)
+            .padStart(2, '0') +
+        String(now.getDate())
+            .padStart(2, '0') +
+        '-' +
+        String(now.getHours())
+            .padStart(2, '0') +
+        String(now.getMinutes())
+            .padStart(2, '0') +
+        String(now.getSeconds())
+            .padStart(2, '0')
+
+    downloadLink.href =
+        objectURL
+
+    downloadLink.download =
+        'vector-canvas-' +
+        timeText +
+        '.svg'
+
+    document.body.appendChild(
+        downloadLink
+    )
+
+    downloadLink.click()
+    downloadLink.remove()
+
+    setTimeout(function () {
+        URL.revokeObjectURL(objectURL)
+    }, 1000)
+}
+
+
+// =====================================================
+// 创建导出按钮
+// =====================================================
+function __createVectorSVGExportButton() {
+    __vectorSVGExportButton =
+        createButton('Export Vector SVG')
+
+    if (
+        typeof __colorPanel !== 'undefined' &&
+        __colorPanel
+    ) {
+        let lineBreak =
+            createElement('br')
+
+        lineBreak.parent(
+            __colorPanel
+        )
+
+        __vectorSVGExportButton.parent(
+            __colorPanel
+        )
+
+        __vectorSVGExportButton.style(
+            'margin-top',
+            '6px'
+        )
+    } else {
+        __vectorSVGExportButton.style(
+            'position',
+            'fixed'
+        )
+
+        __vectorSVGExportButton.style(
+            'right',
+            '16px'
+        )
+
+        __vectorSVGExportButton.style(
+            'bottom',
+            '16px'
+        )
+
+        __vectorSVGExportButton.style(
+            'z-index',
+            '1000'
+        )
+    }
+
+    __vectorSVGExportButton.style(
+        'padding',
+        '6px 12px'
+    )
+
+    __vectorSVGExportButton.style(
+        'font-family',
+        'monospace'
+    )
+
+    __vectorSVGExportButton.style(
+        'font-size',
+        '13px'
+    )
+
+    __vectorSVGExportButton.style(
+        'cursor',
+        'pointer'
+    )
+
+    __vectorSVGExportButton.mousePressed(
+        __exportLayeredVectorSVG
+    )
+}
+
+
+// =====================================================
+// 扩展 setup()
+//
+// 必须先执行颜色功能的 setup，
+// 再安装矢量钩子，才能识别：
+// stroke(0) 是笔刷
+// stroke(255) 是擦除
+// =====================================================
+const __setupBeforeVectorSVGFeature =
+    setup
+
+setup = function () {
+    __setupBeforeVectorSVGFeature()
+
+    if (
+        typeof __backgroundRGB !== 'undefined'
+    ) {
+        __vectorSVGBackground = {
+            r: __backgroundRGB.r,
+            g: __backgroundRGB.g,
+            b: __backgroundRGB.b
+        }
+    }
+
+    __installVectorSVGHooks()
+    __createVectorSVGExportButton()
+}
+
+
+// =====================================================
+// 矢量撤回记录
+// 每次在画布上按下鼠标时保存当前矢量状态
+// =====================================================
+const __mousePressedBeforeVectorSVGFeature =
+    mousePressed
+
+mousePressed = function (...args) {
+    let eventObject =
+        args.length > 0
+            ? args[0]
+            : null
+
+    let pressedCanvas =
+        eventObject &&
+        eventObject.target &&
+        eventObject.target.tagName === 'CANVAS'
+
+    if (
+        !eventObject &&
+        mouseX >= 0 &&
+        mouseX <= width &&
+        mouseY >= 0 &&
+        mouseY <= height
+    ) {
+        pressedCanvas = true
+    }
+
+    if (pressedCanvas) {
+        __vectorSVGHistory.push({
+            operations:
+                __vectorSVGOperations.slice(),
+
+            background: {
+                r: __vectorSVGBackground.r,
+                g: __vectorSVGBackground.g,
+                b: __vectorSVGBackground.b
+            }
+        })
+
+        if (
+            __vectorSVGHistory.length > 20
+        ) {
+            __vectorSVGHistory.shift()
+        }
+    }
+
+    return __mousePressedBeforeVectorSVGFeature(
+        ...args
+    )
+}
+
+
+// =====================================================
+// 扩展 keyPressed()
+//
+// S：导出矢量 SVG
+// B：同步撤回矢量数据
+// =====================================================
+const __keyPressedBeforeVectorSVGFeature =
+    keyPressed
+
+keyPressed = function (...args) {
+    let undoVector =
+        (
+            key === 'b' ||
+            key === 'B'
+        ) &&
+        __vectorSVGHistory.length > 0
+
+    let originalResult =
+        __keyPressedBeforeVectorSVGFeature(
+            ...args
+        )
+
+    if (undoVector) {
+        let previousState =
+            __vectorSVGHistory.pop()
+
+        __vectorSVGOperations =
+            previousState.operations.slice()
+
+        __vectorSVGBackground = {
+            r: previousState.background.r,
+            g: previousState.background.g,
+            b: previousState.background.b
+        }
+    }
+
+    if (key === 's' || key === 'S') {
+        __exportLayeredVectorSVG()
+
+        return false
+    }
+
+    return originalResult
+}
+
+// =====================================================
+// PNG 图片导出功能
+// 按 P 键或点击右下角按钮保存当前画布
+// 直接粘贴到完整代码最后
+// =====================================================
+
+let __pngExportButton
+
+
+// =====================================================
+// 导出当前画布为 PNG
+// =====================================================
+function __exportCurrentCanvasAsPNG() {
+    const canvas = document.querySelector('canvas')
+
+    if (!canvas) {
+        console.error('没有找到可导出的画布')
+        return
+    }
+
+    const now = new Date()
+
+    const timeText =
+        String(now.getFullYear()) +
+        String(now.getMonth() + 1).padStart(2, '0') +
+        String(now.getDate()).padStart(2, '0') +
+        '-' +
+        String(now.getHours()).padStart(2, '0') +
+        String(now.getMinutes()).padStart(2, '0') +
+        String(now.getSeconds()).padStart(2, '0')
+
+    canvas.toBlob(function (blob) {
+        if (!blob) {
+            console.error('PNG 图片生成失败')
+            return
+        }
+
+        const objectURL = URL.createObjectURL(blob)
+        const downloadLink = document.createElement('a')
+
+        downloadLink.href = objectURL
+        downloadLink.download =
+            'canvas-' + timeText + '.png'
+
+        document.body.appendChild(downloadLink)
+        downloadLink.click()
+        downloadLink.remove()
+
+        setTimeout(function () {
+            URL.revokeObjectURL(objectURL)
+        }, 1000)
+
+    }, 'image/png')
+}
+
+
+// =====================================================
+// 创建 PNG 导出按钮
+// =====================================================
+function __createPNGExportButton() {
+    __pngExportButton =
+        createButton('Export PNG')
+
+    __pngExportButton.style('position', 'fixed')
+    __pngExportButton.style('right', '16px')
+    __pngExportButton.style('bottom', '16px')
+    __pngExportButton.style('padding', '8px 14px')
+    __pngExportButton.style('font-family', 'monospace')
+    __pngExportButton.style('font-size', '13px')
+    __pngExportButton.style('cursor', 'pointer')
+    __pngExportButton.style('border-radius', '7px')
+    __pngExportButton.style(
+        'border',
+        '1px solid rgba(0,0,0,0.25)'
+    )
+    __pngExportButton.style(
+        'background',
+        'rgba(255,255,255,0.9)'
+    )
+    __pngExportButton.style('z-index', '1001')
+
+    __pngExportButton.mousePressed(
+        __exportCurrentCanvasAsPNG
+    )
+}
+
+
+// =====================================================
+// 在原有 setup() 后创建按钮
+// =====================================================
+const __setupBeforePNGExport = setup
+
+setup = function () {
+    __setupBeforePNGExport()
+    __createPNGExportButton()
+}
+
+
+// =====================================================
+// 保留原有键盘功能，并增加 P 键导出
+// =====================================================
+const __keyPressedBeforePNGExport = keyPressed
+
+keyPressed = function () {
+    __keyPressedBeforePNGExport()
+
+    if (key === 'p' || key === 'P') {
+        __exportCurrentCanvasAsPNG()
+    }
+}
+</script>
+
+</body>
+</html>
